@@ -1,0 +1,2060 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Periyodik Tablo · 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;800;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#050810; --panel-solid:#0b1120; --border:#22344a; --border-soft:#1a2740;
+    --accent:#ffb454; --text:#e9eef7; --text-dim:#7e8ca3; --text-dimmer:#4e5b70;
+    --fs:1; --safe-t:env(safe-area-inset-top,0px); --safe-r:env(safe-area-inset-right,0px);
+    --safe-b:env(safe-area-inset-bottom,0px); --safe-l:env(safe-area-inset-left,0px);
+  }
+  *{box-sizing:border-box;}
+  html{font-size:calc(16px * var(--fs));}
+  html,body{margin:0;padding:0;height:100%;background:var(--bg);overflow:hidden;font-family:'IBM Plex Mono',monospace;}
+  #canvas-wrap{position:fixed;inset:0;transition:opacity .4s ease;}
+  canvas{display:block;touch-action:none;}
+  #vignette{position:fixed;inset:0;z-index:2;pointer-events:none;transition:opacity .4s ease;
+    background:radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(2,4,10,0.55) 100%);}
+  body.high-contrast #canvas-wrap,body.high-contrast #vignette{opacity:0;}
+  body.high-contrast{background:#000;}
+
+  .glass{background:rgba(12,18,32,0.84);border:1px solid var(--border-soft);
+    backdrop-filter:blur(14px) saturate(140%);-webkit-backdrop-filter:blur(14px) saturate(140%);
+    box-shadow:0 8px 30px rgba(0,0,0,0.45);}
+
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;
+    clip:rect(0,0,0,0);white-space:nowrap;border:0;}
+
+  #skipLink{position:fixed;top:-60px;left:12px;z-index:100;padding:10px 16px;border-radius:8px;
+    background:var(--accent);color:#1a1200;font-weight:600;font-size:0.85rem;text-decoration:none;
+    transition:top .2s ease;}
+  #skipLink:focus{top:12px;}
+
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px;}
+
+  /* ---- Header ---- */
+  #header{position:fixed;top:calc(22px + var(--safe-t));left:calc(24px + var(--safe-l));pointer-events:none;z-index:10;transition:opacity .4s ease;}
+  #header .eyebrow{font-size:0.7rem;letter-spacing:0.28em;color:var(--accent);text-transform:uppercase;margin-bottom:6px;font-weight:600;}
+  #header h1{font-family:'Orbitron',sans-serif;font-weight:800;font-size:clamp(20px,3vw,32px);color:var(--text);margin:0;letter-spacing:0.04em;text-shadow:0 0 24px rgba(255,180,84,0.15);}
+  #header .sub{font-size:0.78rem;color:var(--text-dim);margin-top:4px;letter-spacing:0.03em;}
+  #header.hidden{opacity:0;}
+
+  /* ---- Erişilebilirlik / dil araç çubuğu ---- */
+  #toolbar{position:fixed;top:calc(22px + var(--safe-t));right:calc(24px + var(--safe-r));z-index:12;
+    display:flex;gap:8px;transition:opacity .4s ease;}
+  #toolbar.hidden{opacity:0;pointer-events:none;}
+  .tbtn{width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;
+    cursor:pointer;color:var(--text-dim);font-size:0.95rem;font-weight:600;user-select:none;transition:all .2s ease;
+    background:rgba(12,18,32,0.84);border:1px solid var(--border-soft);}
+  .tbtn:hover,.tbtn[aria-pressed="true"]{color:var(--accent);border-color:var(--accent);}
+  #fontMinus,#fontPlus{font-family:'IBM Plex Mono',monospace;}
+
+  /* ---- Arama ---- */
+  #searchWrap{position:fixed;top:calc(112px + var(--safe-t));left:calc(24px + var(--safe-l));z-index:11;
+    display:flex;align-items:center;gap:0;padding:9px;border-radius:12px;transition:opacity .4s ease, padding .25s ease;cursor:pointer;}
+  #searchWrap.hidden{opacity:0;pointer-events:none;}
+  #searchIconBtn{background:none;border:none;color:var(--text-dim);font-size:0.95rem;cursor:pointer;display:flex;padding:0;}
+  #searchWrap.expanded #searchIconBtn{color:var(--accent);}
+  #searchInput{background:transparent;border:none;outline:none;color:var(--text);font-family:'IBM Plex Mono',monospace;
+    font-size:0.8rem;width:0;opacity:0;transition:width .28s ease, opacity .2s ease, margin-left .28s ease;}
+  #searchWrap.expanded #searchInput{width:190px;opacity:1;margin-left:8px;}
+  #searchInput::placeholder{color:var(--text-dimmer);}
+
+  /* ---- Hint ---- */
+  #hint{display:none;}
+  #hint span b{color:var(--accent);font-weight:600;}
+  #hint.hidden{opacity:0;pointer-events:none;}
+
+  /* ---- Legend / kategori izolasyon ---- */
+  #legend{position:fixed;bottom:calc(22px + var(--safe-b));right:calc(24px + var(--safe-r));padding:14px 16px;border-radius:14px;
+    display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;z-index:10;max-width:360px;
+    transition:opacity .4s ease, transform .4s ease;}
+  #legend.hidden{opacity:0;transform:translateY(8px);pointer-events:none;}
+  #legend .title{grid-column:1/-1;font-size:0.62rem;letter-spacing:0.2em;color:var(--text-dimmer);text-transform:uppercase;
+    margin-bottom:2px;font-weight:600;display:flex;justify-content:space-between;align-items:center;}
+  #resetIsolate{font-size:0.62rem;color:var(--accent);background:none;border:none;cursor:pointer;padding:0;
+    text-transform:none;letter-spacing:0;display:none;}
+  #resetIsolate.show{display:inline;}
+  .legend-item{display:flex;align-items:center;gap:7px;font-size:0.66rem;color:var(--text-dim);background:none;border:none;
+    cursor:pointer;padding:3px 4px;border-radius:6px;text-align:left;font-family:'IBM Plex Mono',monospace;}
+  .legend-item:hover,.legend-item[aria-pressed="true"]{color:var(--text);background:rgba(255,255,255,0.06);}
+  .legend-dot{width:8px;height:8px;border-radius:2px;flex:none;}
+  #preciousToggle{grid-column:1/-1;margin-top:8px;padding:8px 10px;border-radius:8px;
+    background:linear-gradient(135deg, rgba(255,215,107,0.14), rgba(255,215,107,0.04));
+    border:1px solid rgba(255,215,107,0.3);color:#ffd76b;font-size:0.72rem;font-weight:600;
+    cursor:pointer;font-family:'IBM Plex Mono',monospace;text-align:left;}
+  #preciousToggle:hover,#preciousToggle[aria-pressed="true"]{background:rgba(255,215,107,0.22);}
+
+  /* ---- Erişilebilir element ızgarası (asıl etkileşim katmanı) ---- */
+  #a11yGridWrap{position:fixed;left:0;right:0;top:calc(172px + var(--safe-t));bottom:calc(58px + var(--safe-b));
+    z-index:5;pointer-events:none;}
+  #a11yGrid{position:absolute;pointer-events:none;}
+  .cell{position:absolute;box-sizing:border-box;pointer-events:none;border-radius:4px;border:1px solid transparent;background:transparent;
+    color:var(--cat,#888);cursor:pointer;display:flex;align-items:center;justify-content:center;
+    font-family:'Orbitron',sans-serif;font-weight:700;font-size:clamp(7px,0.95vw,15px);
+    letter-spacing:0.02em;transition:opacity .35s ease, border-color .2s ease, background .2s ease, transform .15s ease;
+    opacity:0.001;}
+  .cell:hover,.cell:focus-visible{opacity:0.001;border-color:var(--cat,#888);background:color-mix(in srgb, var(--cat,#888) 14%, transparent);}
+  .cell.viewed::after{content:'';position:absolute;}
+  .cell.dim{opacity:0.0003 !important;pointer-events:none;}
+  .cell.compare-selected{opacity:1 !important;}
+  body.high-contrast .cell{opacity:1;background:rgba(0,0,0,0.55);border-color:var(--cat,#888);}
+  body.high-contrast .cell:hover,body.high-contrast .cell:focus-visible{background:var(--cat,#888);color:#000;}
+  [data-cat="alkali"]{--cat:#ff6b6b;}
+  [data-cat="toprak-alkali"]{--cat:#ffa94d;}
+  [data-cat="gecis"]{--cat:#4dabf7;}
+  [data-cat="gecismetal-sonrasi"]{--cat:#38d9a9;}
+  [data-cat="yarimetal"]{--cat:#ffd43b;}
+  [data-cat="ametal"]{--cat:#82c91e;}
+  [data-cat="halojen"]{--cat:#22d3ee;}
+  [data-cat="soygaz"]{--cat:#b197fc;}
+  [data-cat="lantanit"]{--cat:#f783ac;}
+  [data-cat="aktinit"]{--cat:#e64980;}
+  [data-cat="bilinmiyor"]{--cat:#868e96;}
+
+  /* ---- Fullscreen detay kartı ---- */
+  #detail{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;pointer-events:none;}
+  #detail.open{pointer-events:auto;}
+  #detailDim{position:absolute;inset:0;background:radial-gradient(circle at 50% 50%, rgba(6,9,18,0.55), rgba(3,5,11,0.94));opacity:0;transition:opacity .55s ease;}
+  #detail.open #detailDim{opacity:1;}
+  #card{position:relative;width:min(94vw, 94vh * 16 / 9, 1500px);aspect-ratio:16/9;border-radius:22px;overflow:hidden;
+    transform:scale(0.05);opacity:0;transition:transform .62s cubic-bezier(.16,.84,.24,1), opacity .4s ease;
+    box-shadow:0 40px 100px rgba(0,0,0,0.65), 0 0 0 1px rgba(255,255,255,0.06);display:flex;}
+  #detail.open #card{transform:scale(1);opacity:1;}
+  body.reduced-motion #card{transition:transform .18s ease, opacity .15s ease;}
+
+  #closeBtn,#compareCloseBtn,#quizCloseBtn{position:absolute;top:18px;right:18px;z-index:5;width:40px;height:40px;border-radius:50%;
+    border:1px solid rgba(255,255,255,0.18);background:rgba(0,0,0,0.28);color:#fff;font-size:17px;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;transition:all .2s ease;backdrop-filter:blur(6px);}
+  #closeBtn:hover,#compareCloseBtn:hover,#quizCloseBtn:hover{border-color:var(--accent);color:var(--accent);background:rgba(0,0,0,0.5);transform:rotate(90deg);}
+
+  #navPrev,#navNext{position:absolute;top:50%;transform:translateY(-50%);z-index:5;width:44px;height:44px;border-radius:50%;
+    border:1px solid rgba(255,255,255,0.18);background:rgba(0,0,0,0.28);color:#fff;font-size:18px;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;transition:all .2s ease;backdrop-filter:blur(6px);}
+  #navPrev{left:18px;} #navNext{right:74px;}
+  #navPrev:hover,#navNext:hover{border-color:var(--accent);color:var(--accent);}
+
+  .cardVisual{flex:0 0 40%;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+    background:radial-gradient(circle at 35% 30%, rgba(255,255,255,0.22), rgba(255,255,255,0) 60%);}
+  .cardVisual .num{position:absolute;top:22px;left:26px;font-family:'IBM Plex Mono',monospace;font-size:0.85rem;font-weight:600;color:rgba(0,0,0,0.55);letter-spacing:0.05em;}
+  .cardVisual .badge{position:absolute;top:22px;right:26px;font-family:'IBM Plex Mono',monospace;font-size:0.7rem;font-weight:700;
+    color:rgba(0,0,0,0.5);border:1.5px solid rgba(0,0,0,0.4);border-radius:6px;padding:2px 6px;}
+  .cardVisual .sym{font-family:'Orbitron',sans-serif;font-weight:900;font-size:clamp(56px,8vw,130px);color:rgba(0,0,0,0.82);line-height:1;text-shadow:0 4px 24px rgba(0,0,0,0.15);}
+  .cardVisual .mass{font-family:'IBM Plex Mono',monospace;font-size:0.95rem;font-weight:500;color:rgba(0,0,0,0.62);letter-spacing:0.03em;}
+  .cardVisual canvas{opacity:0.85;}
+
+  .cardInfo{flex:1;background:linear-gradient(160deg,#0d1424,#080c16);padding:clamp(20px,3.2vw,42px) clamp(22px,3.6vw,48px) clamp(20px,2.4vw,30px);
+    display:flex;flex-direction:column;overflow-y:auto;}
+  .cardCat{font-size:0.72rem;letter-spacing:0.18em;color:var(--accent);text-transform:uppercase;font-weight:600;}
+  .cardName{font-family:'Orbitron',sans-serif;font-weight:700;font-size:clamp(22px,2.8vw,36px);color:var(--text);margin-top:8px;letter-spacing:0.01em;}
+  .cardDesc{margin-top:14px;font-size:clamp(17px,1.9vw,23px);line-height:1.68;color:var(--text-dim);max-width:62ch;}
+  #cardPrecious{display:none;align-items:center;gap:6px;font-size:0.7rem;font-weight:700;letter-spacing:0.08em;
+    text-transform:uppercase;color:#ffd76b;margin-top:6px;}
+  #cardPrecious.show{display:flex;}
+  #cardUses{display:none;margin-top:16px;padding-top:14px;border-top:1px solid var(--border-soft);}
+  #cardUses.show{display:block;}
+  #cardUses .k{font-size:0.6rem;letter-spacing:0.14em;color:var(--text-dimmer);text-transform:uppercase;margin-bottom:5px;}
+  #cardUses .v{font-size:clamp(13px,1.15vw,15px);color:var(--text);line-height:1.5;}
+  .cardStats{margin-top:auto;padding-top:18px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px 18px;}
+  .stat{border-left:2px solid var(--border);padding-left:10px;}
+  .stat .k{font-size:0.58rem;letter-spacing:0.14em;color:var(--text-dimmer);text-transform:uppercase;margin-bottom:4px;}
+  .stat .v{font-size:clamp(12px,1.2vw,15px);color:var(--text);font-weight:500;}
+
+  @media (max-width:760px){
+    #card{flex-direction:column;aspect-ratio:auto;width:94vw;height:88vh;border-radius:18px;}
+    .cardVisual{flex:0 0 32%;}
+    .cardVisual .sym{font-size:clamp(46px,17vw,76px);}
+    .cardStats{grid-template-columns:1fr 1fr;}
+    #legend{grid-template-columns:1fr;max-width:170px;bottom:auto;top:130px;right:calc(16px + var(--safe-r));padding:10px 12px;}
+    #hint{max-width:88vw;font-size:0.62rem;gap:8px;bottom:calc(14px + var(--safe-b));padding:8px 12px;flex-wrap:wrap;justify-content:center;}
+    #header{left:calc(16px + var(--safe-l));top:calc(16px + var(--safe-t));}
+    #toolbar{top:calc(16px + var(--safe-t));right:calc(16px + var(--safe-r));flex-wrap:wrap;justify-content:flex-end;max-width:150px;}
+    #searchWrap{top:calc(96px + var(--safe-t));left:calc(16px + var(--safe-l));}
+    #navPrev{left:8px;} #navNext{right:56px;}
+    #lessonPanel{left:50%;top:auto;bottom:calc(72px + var(--safe-b));transform:translateX(-50%) translateY(10px);width:92vw;}
+    #lessonPanel.show{transform:translateX(-50%) translateY(0);}
+  }
+
+  /* ---- Karşılaştırma paneli ---- */
+  #comparePanel{position:fixed;inset:0;z-index:31;display:flex;align-items:center;justify-content:center;pointer-events:none;}
+  #comparePanel.open{pointer-events:auto;}
+  #comparePanel .dim{position:absolute;inset:0;background:rgba(3,5,11,0.92);opacity:0;transition:opacity .4s ease;}
+  #comparePanel.open .dim{opacity:1;}
+  #compareCard{position:relative;width:min(94vw,1400px);max-height:88vh;border-radius:22px;overflow:hidden;
+    display:flex;transform:scale(0.06);opacity:0;transition:transform .5s cubic-bezier(.16,.84,.24,1), opacity .35s ease;
+    box-shadow:0 40px 100px rgba(0,0,0,0.65);background:#0b1120;}
+  #comparePanel.open #compareCard{transform:scale(1);opacity:1;}
+  .compareCol{flex:1;padding:34px 28px;display:flex;flex-direction:column;overflow-y:auto;}
+  .compareCol .sym{font-family:'Orbitron',sans-serif;font-weight:900;font-size:64px;}
+  .compareCol .name{font-family:'Orbitron',sans-serif;font-weight:700;font-size:20px;color:var(--text);margin-top:6px;}
+  .compareCol .catLbl{font-size:11px;letter-spacing:0.15em;color:var(--accent);text-transform:uppercase;margin-top:14px;}
+  .compareRow{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--border-soft);font-size:12.5px;color:var(--text-dim);}
+  .compareRow b{color:var(--text);font-weight:500;}
+  .compareVs{flex:0 0 60px;display:flex;align-items:center;justify-content:center;font-family:'Orbitron',sans-serif;
+    color:var(--text-dimmer);font-size:14px;border-left:1px solid var(--border-soft);border-right:1px solid var(--border-soft);}
+
+  /* ---- Quiz ---- */
+  #quizPanel{position:fixed;inset:0;z-index:32;display:flex;align-items:center;justify-content:center;pointer-events:none;}
+  #quizPanel.open{pointer-events:auto;}
+  #quizPanel .dim{position:absolute;inset:0;background:rgba(3,5,11,0.94);opacity:0;transition:opacity .4s ease;}
+  #quizPanel.open .dim{opacity:1;}
+  #quizCard{position:relative;width:min(92vw,560px);border-radius:20px;padding:36px 32px;transform:scale(0.08);opacity:0;
+    transition:transform .5s cubic-bezier(.16,.84,.24,1), opacity .35s ease;background:#0b1120;border:1px solid var(--border-soft);}
+  #quizPanel.open #quizCard{transform:scale(1);opacity:1;}
+  #quizProgress{font-size:11px;letter-spacing:0.1em;color:var(--text-dimmer);text-transform:uppercase;}
+  #quizQ{font-family:'Orbitron',sans-serif;font-weight:700;font-size:22px;color:var(--text);margin:14px 0 22px;}
+  .quizOpt{display:block;width:100%;text-align:left;padding:13px 16px;margin-bottom:10px;border-radius:10px;
+    background:rgba(255,255,255,0.04);border:1px solid var(--border-soft);color:var(--text);font-size:14px;cursor:pointer;
+    font-family:'IBM Plex Mono',monospace;transition:all .15s ease;}
+  .quizOpt:hover{border-color:var(--accent);}
+  .quizOpt.correct{border-color:#69db7c;background:rgba(105,219,124,0.15);}
+  .quizOpt.wrong{border-color:#ff6b6b;background:rgba(255,107,107,0.15);}
+  #quizResult{text-align:center;}
+  #quizResult .score{font-family:'Orbitron',sans-serif;font-size:48px;font-weight:800;color:var(--accent);margin:10px 0;}
+  #quizStartBtn,#quizRestartBtn{margin-top:18px;padding:11px 22px;border-radius:10px;background:var(--accent);color:#1a1200;
+    border:none;font-weight:700;font-family:'IBM Plex Mono',monospace;cursor:pointer;font-size:13px;}
+
+  #liveRegion{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);}
+
+  #loading{position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;transition:opacity .6s ease;}
+  #lottieBox{width:96px;height:96px;}
+  #lottieBox:empty{display:none;}
+  #loading .ring{width:34px;height:34px;border-radius:50%;border:2px solid var(--border-soft);border-top-color:var(--accent);animation:spin 0.9s linear infinite;}
+  #loading .txt{font-size:0.68rem;letter-spacing:0.2em;color:var(--text-dim);text-transform:uppercase;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+  #loading.hidden{opacity:0;pointer-events:none;}
+
+  ::-webkit-scrollbar{width:6px;} ::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px;}
+  @media (prefers-reduced-motion: reduce){ #card{transition:transform .15s ease, opacity .12s ease;} }
+
+  /* ---- Legend küçültme / sağ alt köşe erişim düğmesi ---- */
+  #legendToggle{position:fixed;bottom:calc(22px + var(--safe-b));right:calc(24px + var(--safe-r));z-index:13;
+    width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    cursor:pointer;font-size:1.05rem;color:var(--accent);transition:opacity .3s ease;
+    animation:legendPulse 2.6s ease-in-out infinite;}
+  @keyframes legendPulse{0%,100%{transform:scale(1);}50%{transform:scale(1.14);}}
+  #legendToggle:hover{animation-play-state:paused;transform:scale(1.1);}
+  #legendToggle.hide{opacity:0;pointer-events:none;animation:none;transform:scale(0.7);}
+  #legend{transform-origin:bottom right;transition:opacity .3s ease, transform .3s ease;}
+  #legend.collapsed{opacity:0;transform:scale(0.85) translateY(10px);pointer-events:none;}
+  #legendMin{font-size:0.7rem;color:var(--text-dimmer);background:none;border:none;cursor:pointer;padding:0 0 0 8px;}
+  #legendMin:hover{color:var(--accent);}
+
+  /* ---- Karşılaştırma tepsisi ---- */
+  #compareTray{position:fixed;top:calc(22px + var(--safe-t));left:50%;transform:translateX(-50%) translateY(-14px);
+    z-index:13;padding:10px 14px;border-radius:14px;display:flex;align-items:center;gap:10px;
+    opacity:0;pointer-events:none;transition:opacity .3s ease, transform .3s ease;}
+  #compareTray.show{opacity:1;pointer-events:auto;transform:translateX(-50%) translateY(0);}
+  #compareTray .lbl{font-size:0.66rem;color:var(--text-dim);letter-spacing:0.04em;}
+  #trayChips{display:flex;gap:6px;}
+  .trayChip{width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;
+    font-family:'Orbitron',sans-serif;font-weight:800;font-size:0.7rem;color:#05070d;position:relative;cursor:pointer;}
+  .trayChip .x{position:absolute;top:-5px;right:-5px;width:15px;height:15px;border-radius:50%;background:#1a1200;
+    color:var(--accent);font-size:9px;display:flex;align-items:center;justify-content:center;border:1px solid var(--accent);}
+  .traySlotEmpty{width:34px;height:34px;border-radius:9px;border:1.5px dashed var(--border);}
+  #compareGoBtn{padding:8px 16px;border-radius:9px;background:var(--accent);color:#1a1200;border:none;
+    font-family:'IBM Plex Mono',monospace;font-weight:700;font-size:0.7rem;cursor:pointer;}
+  #compareGoBtn:disabled{background:var(--border);color:var(--text-dimmer);cursor:not-allowed;}
+  #compareCancelBtn{background:none;border:none;color:var(--text-dimmer);font-size:1rem;cursor:pointer;padding:0 4px;}
+  #compareCancelBtn:hover{color:var(--accent);}
+
+  /* ---- Çok kolonlu karşılaştırma kartı ---- */
+  #compareCols{display:flex;width:100%;}
+  #compareCols .compareCol{border-left:1px solid var(--border-soft);}
+  #compareCols .compareCol:first-child{border-left:none;}
+
+  /* ---- Arama: yazdıkça filtrelenen açılır liste ---- */
+  /* #searchWrap zaten position:fixed — açılır liste için ayrıca positioned context sağlıyor */
+  #searchResults{position:absolute;top:calc(100% + 8px);left:0;width:260px;border-radius:12px;overflow:hidden;
+    max-height:280px;overflow-y:auto;opacity:0;transform:translateY(-6px);pointer-events:none;transition:opacity .2s ease, transform .2s ease;}
+  #searchResults.show{opacity:1;transform:translateY(0);pointer-events:auto;}
+  .searchItem{display:flex;align-items:center;gap:10px;padding:9px 12px;cursor:pointer;font-size:0.78rem;color:var(--text-dim);}
+  .searchItem:hover,.searchItem.active{background:rgba(255,255,255,0.06);color:var(--text);}
+  .searchItem .sw{width:8px;height:8px;border-radius:2px;flex:none;}
+  .searchItem b{color:var(--text);font-weight:600;}
+
+  /* ---- Bilgi modalları (giriş / tarihçe) ---- */
+  .infoOverlay{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;pointer-events:none;}
+  .infoOverlay.open{pointer-events:auto;}
+  .infoOverlay .dim{position:absolute;inset:0;background:rgba(3,5,11,0.88);opacity:0;transition:opacity .4s ease;}
+  .infoOverlay.open .dim{opacity:1;}
+  .infoCard{position:relative;width:min(92vw,620px);max-height:82vh;overflow-y:auto;border-radius:20px;padding:34px 32px;
+    transform:scale(0.9) translateY(14px);opacity:0;transition:transform .35s cubic-bezier(.2,.8,.2,1), opacity .3s ease;
+    background:#0b1120;border:1px solid var(--border-soft);}
+  .infoOverlay.open .infoCard{transform:scale(1) translateY(0);opacity:1;}
+  .infoCard h2{font-family:'Orbitron',sans-serif;font-size:22px;color:var(--text);margin:0 0 4px;}
+  .infoCard .infoSub{font-size:0.68rem;letter-spacing:0.14em;color:var(--accent);text-transform:uppercase;margin-bottom:18px;}
+  .infoRow{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--border-soft);font-size:0.82rem;color:var(--text-dim);line-height:1.55;}
+  .infoRow .ic{flex:none;font-size:1rem;}
+  .infoCard p{font-size:0.85rem;line-height:1.7;color:var(--text-dim);}
+  .infoCloseBtn{margin-top:20px;padding:11px 22px;border-radius:10px;background:var(--accent);color:#1a1200;
+    border:none;font-weight:700;font-family:'IBM Plex Mono',monospace;cursor:pointer;font-size:0.78rem;}
+  .historyCard{width:min(92vw,720px);}
+  #historyScroll{max-height:52vh;overflow-y:auto;padding-right:6px;}
+
+  /* ---- Quiz doğru/yanlış puan noktaları ---- */
+  #quizDots{display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap;}
+  .qdot{width:16px;height:16px;border-radius:50%;border:1.5px solid var(--border);background:transparent;transition:all .2s ease;}
+  .qdot.correct{background:#69db7c;border-color:#69db7c;}
+  .qdot.wrong{background:#ff6b6b;border-color:#ff6b6b;}
+  /* ---- Keşif zaman çizelgesi ---- */
+  #timelineModal{position:fixed;inset:0;z-index:33;display:flex;align-items:center;justify-content:center;pointer-events:none;}
+  #timelineModal.open{pointer-events:auto;}
+  #timelineModal .dim{position:absolute;inset:0;background:rgba(3,5,11,0.9);opacity:0;transition:opacity .35s ease;}
+  #timelineModal.open .dim{opacity:1;}
+  #timelineCard{position:relative;width:min(96vw,1760px);height:min(80vh,660px);border-radius:20px;
+    background:#0b1120;border:1px solid var(--border-soft);display:flex;flex-direction:column;overflow:hidden;
+    transform:scale(0.92);opacity:0;transition:transform .38s cubic-bezier(.2,.8,.2,1), opacity .3s ease;
+    box-shadow:0 40px 100px rgba(0,0,0,0.6);}
+  #timelineModal.open #timelineCard{transform:scale(1);opacity:1;}
+  #timelineHead{display:flex;justify-content:space-between;align-items:center;padding:22px 28px 14px;flex:none;gap:14px;}
+  #timelineZoom{display:flex;gap:6px;}
+  #timelineZoom button{width:34px;height:34px;border-radius:9px;border:1px solid var(--border-soft);background:rgba(255,255,255,0.03);
+    color:var(--text-dim);font-size:16px;cursor:pointer;transition:all .2s ease;}
+  #timelineZoom button:hover{border-color:var(--accent);color:var(--accent);}
+  #timelineTitle{font-family:'Orbitron',sans-serif;font-weight:700;font-size:19px;color:var(--text);}
+  #timelineSub{font-size:11.5px;color:var(--text-dim);margin-top:4px;}
+  #timelineCloseBtn{width:38px;height:38px;border-radius:50%;border:1px solid var(--border-soft);background:rgba(255,255,255,0.03);
+    color:var(--text-dim);font-size:15px;cursor:pointer;flex:none;transition:all .2s ease;}
+  #timelineCloseBtn:hover{border-color:var(--accent);color:var(--accent);}
+  #timelineScroll{flex:1;overflow-x:auto;overflow-y:auto;padding:16px 20px 20px;cursor:grab;}
+  #timelineScroll.dragging{cursor:grabbing;user-select:none;}
+  #timelineTrack{position:relative;height:100%;min-height:460px;}
+  .tlLine{position:absolute;left:0;right:0;top:360px;height:2px;background:var(--border);}
+  .tlTickMark{position:absolute;top:354px;width:1px;height:14px;background:var(--border-soft);}
+  .tlTickLabel{position:absolute;top:372px;transform:translateX(-50%);font-size:11px;color:var(--text-dimmer);
+    font-family:'IBM Plex Mono',monospace;white-space:nowrap;}
+  .tlStem{position:absolute;width:1px;background:var(--border-soft);top:360px;}
+  .tlDot{position:absolute;top:360px;width:11px;height:11px;border-radius:50%;transform:translate(-50%,-50%);
+    border:2px solid #0b1120;cursor:pointer;transition:transform .15s ease;}
+  .tlDot:hover,.tlDot:focus-visible{transform:translate(-50%,-50%) scale(1.5);}
+  .tlLabel{position:absolute;transform:translateX(-50%);text-align:center;cursor:pointer;width:132px;
+    background:none;border:none;padding:0;}
+  .tlLabel .sym{font-family:'Orbitron',sans-serif;font-weight:800;font-size:16.5px;line-height:1.15;}
+  .tlLabel .by{font-size:11px;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px;}
+  .tlLabel .yr{font-size:10px;color:var(--text-dimmer);font-family:'IBM Plex Mono',monospace;margin-top:2px;}
+  .tlLabel:hover .sym,.tlLabel:focus-visible .sym{color:var(--accent);}
+  .tlAncientBand{position:absolute;top:80px;bottom:60px;left:0;border-right:1px dashed var(--border-soft);}
+  .tlAncientTag{position:absolute;top:30px;left:10px;font-size:10.5px;letter-spacing:0.1em;text-transform:uppercase;color:var(--text-dimmer);}
+
+  /* ---- Öğretici (yanlış cevap) modalı ---- */
+  #teachModal{position:fixed;inset:0;z-index:46;display:flex;align-items:center;justify-content:center;pointer-events:none;}
+  #teachModal.open{pointer-events:auto;}
+  #teachModal .dim{position:absolute;inset:0;background:rgba(3,5,11,0.85);opacity:0;transition:opacity .3s ease;}
+  #teachModal.open .dim{opacity:1;}
+  #teachCard{position:relative;width:min(90vw,380px);border-radius:18px;padding:26px 26px 24px;text-align:center;
+    transform:scale(0.85) translateY(10px);opacity:0;transition:transform .3s cubic-bezier(.2,.8,.2,1), opacity .25s ease;
+    background:#0b1120;border:1px solid rgba(255,107,107,0.35);}
+  #teachModal.open #teachCard{transform:scale(1) translateY(0);opacity:1;}
+  #teachWrongTag{font-size:0.7rem;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#ff6b6b;margin-bottom:14px;}
+  #teachVisual{width:78px;height:78px;border-radius:14px;margin:0 auto 12px;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;}
+  #teachSym{font-family:'Orbitron',sans-serif;font-weight:900;font-size:26px;color:rgba(0,0,0,0.82);}
+  #teachName{font-family:'Orbitron',sans-serif;font-weight:700;font-size:15px;color:var(--text);margin-top:2px;}
+  #teachCat{font-size:0.68rem;letter-spacing:0.1em;text-transform:uppercase;color:var(--accent);margin-bottom:10px;}
+  #teachDesc{font-size:0.78rem;line-height:1.55;color:var(--text-dim);margin-bottom:10px;}
+  #teachDiscovery{font-size:0.72rem;color:var(--text-dimmer);margin-bottom:18px;font-family:'IBM Plex Mono',monospace;}
+  #teachContinueBtn{padding:10px 22px;border-radius:9px;background:var(--accent);color:#1a1200;border:none;
+    font-weight:700;font-family:'IBM Plex Mono',monospace;cursor:pointer;font-size:0.75rem;}
+
+  /* ---- Quiz: önce soruyu oku barı ---- */
+  #quizReadWrap{margin:2px 0 16px;}
+  #quizReadLabel{font-size:10px;color:var(--text-dimmer);text-transform:uppercase;letter-spacing:0.09em;margin-bottom:6px;}
+  #quizReadBar{width:100%;height:5px;border-radius:3px;background:rgba(255,255,255,0.08);overflow:hidden;}
+  #quizReadBar .fill{height:100%;width:100%;background:var(--accent);transition:width 2s linear;}
+  .quizOpt[disabled]{opacity:0.35;cursor:not-allowed;}
+
+  /* ---- Uyarı modalı ---- */
+  #warnModal{position:fixed;inset:0;z-index:45;display:flex;align-items:center;justify-content:center;pointer-events:none;}
+  #warnModal.open{pointer-events:auto;}
+  #warnModal .dim{position:absolute;inset:0;background:rgba(3,5,11,0.8);opacity:0;transition:opacity .3s ease;}
+  #warnModal.open .dim{opacity:1;}
+  #warnCard{position:relative;width:min(90vw,380px);border-radius:18px;padding:26px 26px 22px;text-align:center;
+    transform:scale(0.85) translateY(10px);opacity:0;transition:transform .3s cubic-bezier(.2,.8,.2,1), opacity .25s ease;
+    background:#0b1120;border:1px solid rgba(255,107,107,0.35);}
+  #warnModal.open #warnCard{transform:scale(1) translateY(0);opacity:1;}
+  #warnCard .ic{font-size:28px;margin-bottom:10px;}
+  #warnCard p{font-size:0.82rem;line-height:1.55;color:var(--text-dim);margin:0 0 18px;}
+  #warnCard button{padding:9px 20px;border-radius:9px;background:var(--accent);color:#1a1200;border:none;
+    font-weight:700;font-family:'IBM Plex Mono',monospace;cursor:pointer;font-size:0.75rem;}
+  .qdot.current{border-color:var(--accent);}
+
+  /* ---- Ders modu ---- */
+  #lessonPanel{position:fixed;left:calc(24px + var(--safe-l));top:50%;transform:translateY(-50%) translateX(-12px);
+    width:min(85vw,300px);padding:16px 18px;border-radius:16px;z-index:14;
+    opacity:0;pointer-events:none;transition:opacity .3s ease, transform .3s ease;}
+  #lessonPanel.show{opacity:1;pointer-events:auto;transform:translateY(-50%) translateX(0);}
+  #lessonHead{display:flex;justify-content:space-between;align-items:center;}
+  #lessonCat{font-family:'Orbitron',sans-serif;font-weight:700;font-size:0.82rem;color:var(--accent);text-transform:uppercase;letter-spacing:0.06em;}
+  #lessonCloseBtn{background:none;border:none;color:var(--text-dimmer);font-size:0.9rem;cursor:pointer;}
+  #lessonCloseBtn:hover{color:var(--accent);}
+  #lessonText{font-size:0.8rem;line-height:1.55;color:var(--text-dim);margin:10px 0 12px;}
+  #lessonNav{display:flex;justify-content:space-between;align-items:center;}
+  #lessonNav button{background:none;border:1px solid var(--border-soft);border-radius:8px;color:var(--text-dim);
+    padding:6px 12px;font-size:0.7rem;cursor:pointer;font-family:'IBM Plex Mono',monospace;}
+  #lessonNav button:hover{color:var(--accent);border-color:var(--accent);}
+  #lessonStep{font-size:0.66rem;color:var(--text-dimmer);}
+
+  /* ---- Trend gösterge çubuğu ---- */
+  #trendLegend{position:fixed;top:calc(22px + var(--safe-t));left:50%;transform:translateX(-50%);
+    display:flex;align-items:center;gap:10px;padding:9px 16px;border-radius:999px;z-index:11;
+    font-size:0.66rem;color:var(--text-dim);opacity:0;pointer-events:none;transition:opacity .3s ease;}
+  #trendLegend.show{opacity:1;}
+  #trendBar{width:120px;height:8px;border-radius:4px;background:linear-gradient(90deg,#4dabf7,#ffd43b,#ff6b6b);}
+</style>
+</head>
+<body>
+
+  <a href="#a11yGridWrap" id="skipLink">İçeriğe / element tablosuna atla</a>
+  <div id="liveRegion" aria-live="polite" role="status"></div>
+
+  <div id="loading">
+    <div id="lottieBox"></div>
+    <div class="ring"></div>
+    <div class="txt" data-i18n="loading">Tablo yükleniyor</div>
+  </div>
+
+  <div id="canvas-wrap" aria-hidden="true"></div>
+  <div id="vignette" aria-hidden="true"></div>
+
+  <div id="header">
+    <div class="eyebrow" data-i18n="eyebrow">Element Envanteri · 3D Model</div>
+    <h1 data-i18n="title">PERİYODİK TABLO</h1>
+    <div class="sub" data-i18n="subtitle">118 element · gerçek atom kütleleri ve sınıflandırma</div>
+  </div>
+
+  <div id="toolbar" role="toolbar" aria-label="Görünüm ve erişilebilirlik ayarları">
+    <div class="tbtn" id="langToggle" role="button" tabindex="0" title="Dil / Language">TR</div>
+    <div class="tbtn" id="contrastToggle" role="button" tabindex="0" aria-pressed="false" title="Yüksek kontrast">◐</div>
+    <div class="tbtn" id="historyToggle" role="button" tabindex="0" title="Tarihçe">📜</div>
+    <div class="tbtn" id="lessonToggle" role="button" tabindex="0" title="Ders Modu">🎓</div>
+    <div class="tbtn" id="trendToggle" role="button" tabindex="0" aria-pressed="false" title="Trend görselleştirme">📈</div>
+    <div class="tbtn" id="timelineToggle" role="button" tabindex="0" title="Keşif zaman çizelgesi">⏳</div>
+    <div class="tbtn" id="quizToggle" role="button" tabindex="0" title="Bilgi yarışması">?</div>
+    <div class="tbtn" id="compareToggle" role="button" tabindex="0" aria-pressed="false" title="Karşılaştır">⇄</div>
+    <div class="tbtn" id="soundToggle" role="button" tabindex="0" aria-pressed="true" title="Ses">🔊</div>
+  </div>
+
+  <div id="compareTray" class="glass">
+    <span class="lbl" data-i18n="trayLabel">Karşılaştırmak için seç (2-4)</span>
+    <div id="trayChips"></div>
+    <button id="compareGoBtn" disabled data-i18n="compareGo">Karşılaştır</button>
+    <button id="compareCancelBtn" aria-label="Karşılaştırma modundan çık">✕</button>
+  </div>
+
+  <div id="searchWrap" class="glass" role="search">
+    <label for="searchInput" class="sr-only" data-i18n="searchLabel">Element ara</label>
+    <button id="searchIconBtn" aria-label="Aramayı aç" type="button">🔍</button>
+    <input id="searchInput" type="text" autocomplete="off" maxlength="24" data-i18n-ph="searchPh" placeholder="Element ara (Fe, Demir…)"
+      role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="searchResults">
+    <div id="searchResults" class="glass" role="listbox"></div>
+  </div>
+
+  <button id="legendToggle" class="glass" aria-label="Kategori panelini aç" title="Kategoriler">🏷</button>
+  <div id="legend" class="glass collapsed">
+    <div class="title">
+      <span data-i18n="legendTitle">Kategoriler · izole etmek için tıkla</span>
+      <span style="display:flex;gap:8px;align-items:center;">
+        <button id="resetIsolate" data-i18n="showAll">Tümünü göster</button>
+        <button id="legendMin" aria-label="Kategori panelini küçült">━</button>
+      </span>
+    </div>
+    <button id="preciousToggle" aria-pressed="false">💎 <span data-i18n="preciousTitle">Değerli Metaller</span></button>
+  </div>
+
+  <div id="hint">
+    <span>🖱 <b data-i18n="hintDragB">Sürükle</b> <span data-i18n="hintDrag">· döndür</span></span>
+    <span>⟲ <b data-i18n="hintScrollB">Kaydır</b> <span data-i18n="hintScroll">· yakınlaş</span></span>
+    <span>◇ <b data-i18n="hintClickB">Tıkla</b> <span data-i18n="hintClick">· aç</span></span>
+    <span>⌨ <b data-i18n="hintKeyB">Ok tuşları</b> <span data-i18n="hintKey">· gezin</span></span>
+  </div>
+
+  <div id="lessonPanel" class="glass">
+    <div id="lessonHead">
+      <span id="lessonCat"></span>
+      <button id="lessonCloseBtn" aria-label="Ders modundan çık">✕</button>
+    </div>
+    <p id="lessonText"></p>
+    <div id="lessonNav">
+      <button id="lessonPrev" aria-label="Önceki ders">‹ <span data-i18n="prev">Önceki</span></button>
+      <span id="lessonStep"></span>
+      <button id="lessonNext" aria-label="Sonraki ders"><span data-i18n="next">Sonraki</span> ›</button>
+    </div>
+  </div>
+
+  <div id="trendLegend" class="glass">
+    <span data-i18n="trendLow">Düşük kütle</span>
+    <div id="trendBar"></div>
+    <span data-i18n="trendHigh">Yüksek kütle</span>
+  </div>
+
+  <div id="a11yGridWrap">
+    <div id="a11yGrid" role="grid" aria-label="118 elementlik periyodik tablo, ok tuşlarıyla gezinin, Enter ile açın"></div>
+  </div>
+
+  <div id="detail">
+    <div id="detailDim"></div>
+    <div id="card" role="dialog" aria-modal="true" aria-labelledby="cardName">
+      <button id="navPrev" aria-label="Önceki element">‹</button>
+      <button id="navNext" aria-label="Sonraki element">›</button>
+      <button id="closeBtn" aria-label="Kapat, tabloya dön">✕</button>
+      <div class="cardVisual" id="cardVisual">
+        <div class="num" id="cardNum"></div>
+        <div class="badge" id="cardBadge"></div>
+        <div class="sym" id="cardSym"></div>
+        <div class="mass" id="cardMass"></div>
+        <canvas id="bohrCanvas" width="150" height="150" aria-hidden="true"></canvas>
+      </div>
+      <div class="cardInfo">
+        <div class="cardCat" id="cardCat"></div>
+        <div id="cardPrecious"></div>
+        <div class="cardName" id="cardName"></div>
+        <div class="cardDesc" id="cardDesc"></div>
+        <div id="cardUses"></div>
+        <div class="cardStats" id="cardStats"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="comparePanel">
+    <div class="dim"></div>
+    <div id="compareCard" role="dialog" aria-modal="true" aria-label="Element karşılaştırması">
+      <button id="compareCloseBtn" aria-label="Kapat">✕</button>
+      <div id="compareCols"></div>
+    </div>
+  </div>
+
+  <div id="introModal" class="infoOverlay">
+    <div class="dim"></div>
+    <div class="infoCard" role="dialog" aria-modal="true" aria-labelledby="introTitle">
+      <h2 id="introTitle" data-i18n="introTitle">Periyodik Tabloya Hoş Geldin</h2>
+      <div class="infoSub" data-i18n="introSub">Hızlı kullanım rehberi</div>
+      <div class="infoRow"><span class="ic">🖱</span><span data-i18n="introDrag">Sürükleyerek tabloyu döndür — tablonun arkasına geçemezsin.</span></div>
+      <div class="infoRow"><span class="ic">⟲</span><span data-i18n="introScroll">Fare tekerleğini veya iki parmak kaydırmayı kullanarak yakınlaş/uzaklaş.</span></div>
+      <div class="infoRow"><span class="ic">◇</span><span data-i18n="introClick">Bir elemente tıkla veya Enter'a bas, detayları tam ekran açılır.</span></div>
+      <div class="infoRow"><span class="ic">⌨</span><span data-i18n="introKey">Ok tuşlarıyla element ızgarasında gezinebilirsin, Tab ile de dolaşabilirsin.</span></div>
+      <div class="infoRow"><span class="ic">🏷</span><span data-i18n="introLegend">Sağ alttaki etiket düğmesi kategorileri açar — birine tıklayınca sadece o kategori parlak kalır.</span></div>
+      <div class="infoRow"><span class="ic">🔍</span><span data-i18n="introSearch">Üstteki büyüteç simgesine tıklayıp yazarak elementi bulup doğrudan açabilirsin.</span></div>
+      <div class="infoRow"><span class="ic">⇄</span><span data-i18n="introCompare">"Karşılaştır" ile 2-4 element seçip yan yana kıyaslayabilirsin.</span></div>
+      <div class="infoRow"><span class="ic">?</span><span data-i18n="introQuiz">"?" düğmesi 30 soruluk havuzdan rastgele 10 soruluk bir bilgi yarışması açar.</span></div>
+      <div class="infoRow"><span class="ic">🎓</span><span data-i18n="introLesson">"Ders Modu" birkaç element grubunu kısa açıklamalarla sırayla tanıtır.</span></div>
+      <div class="infoRow"><span class="ic">📈</span><span data-i18n="introTrend">"Trend" düğmesi atom kütlesinin tablo boyunca nasıl değiştiğini renkle gösterir.</span></div>
+      <div class="infoRow"><span class="ic">◐</span><span data-i18n="introA11y">Sağ üstteki düğmelerle kontrast, yazı boyutu ve sesi ayarlayabilirsin.</span></div>
+      <div style="display:flex;gap:10px;margin-top:20px;">
+        <button class="infoCloseBtn" id="introCloseBtn" data-i18n="introStart">Başla</button>
+        <button class="infoCloseBtn" id="introLangBtn" style="background:none;border:1px solid var(--border-soft);color:var(--text-dim);">View in English</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="historyModal" class="infoOverlay">
+    <div class="dim"></div>
+    <div class="infoCard historyCard" role="dialog" aria-modal="true" aria-labelledby="historyTitle">
+      <h2 id="historyTitle" data-i18n="historyTitle">Periyodik Tablonun Tarihçesi</h2>
+      <div class="infoSub" data-i18n="historySub">1789'dan günümüze</div>
+      <div id="historyScroll">
+        <p data-i18n="historyText1">…</p>
+        <p data-i18n="historyText2">…</p>
+        <p data-i18n="historyText3">…</p>
+        <p data-i18n="historyText4">…</p>
+      </div>
+      <button class="infoCloseBtn" id="historyCloseBtn" data-i18n="closeLabel">Kapat</button>
+    </div>
+  </div>
+
+  <div id="quizPanel">
+    <div class="dim"></div>
+    <div id="quizCard" role="dialog" aria-modal="true" aria-label="Bilgi yarışması">
+      <button id="quizCloseBtn" aria-label="Kapat">✕</button>
+      <div id="quizBody"></div>
+    </div>
+  </div>
+
+  <div id="timelineModal">
+    <div class="dim"></div>
+    <div id="timelineCard" role="dialog" aria-modal="true" aria-labelledby="timelineTitle">
+      <div id="timelineHead">
+        <div>
+          <div id="timelineTitle" data-i18n="timelineTitle">Element Keşif Zaman Çizelgesi</div>
+          <div id="timelineSub" data-i18n="timelineSub">1669'dan 2016'ya · kaydırarak gezinin</div>
+        </div>
+        <div id="timelineZoom">
+          <button id="tlZoomOut" aria-label="Uzaklaştır">−</button>
+          <button id="tlZoomIn" aria-label="Yakınlaştır">+</button>
+        </div>
+        <button id="timelineCloseBtn" aria-label="Kapat" data-i18n-title="closeLabel">✕</button>
+      </div>
+      <div id="timelineScroll">
+        <div id="timelineTrack"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="teachModal">
+    <div class="dim"></div>
+    <div id="teachCard" role="alertdialog" aria-modal="true">
+      <div id="teachWrongTag" data-i18n="wrongTag">✕ Yanlış</div>
+      <div id="teachVisual">
+        <div id="teachSym"></div>
+        <div id="teachName"></div>
+      </div>
+      <div id="teachCat"></div>
+      <div id="teachDesc"></div>
+      <div id="teachDiscovery"></div>
+      <button id="teachContinueBtn" data-i18n="continueLabel">Devam Et</button>
+    </div>
+  </div>
+
+  <div id="warnModal">
+    <div class="dim"></div>
+    <div id="warnCard" role="alertdialog" aria-modal="true">
+      <div class="ic">⚠️</div>
+      <p id="warnText"></p>
+      <button id="warnOkBtn" data-i18n="ok">Tamam</button>
+    </div>
+  </div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js"></script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+const gsap = window.gsap;
+
+/* ---- Lottie: yükleme ekranı için basit atom animasyonu (kendi kendine yeten JSON) ---- */
+try{
+  const atomLottieData = {
+    v:"5.9.0", fr:30, ip:0, op:90, w:200, h:200, nm:"atom_loader", ddd:0, assets:[],
+    layers:[
+      { ind:1, ty:4, nm:"nucleus", sr:1, ao:0, ip:0, op:90, st:0, bm:0,
+        ks:{ o:{a:0,k:100}, r:{a:0,k:0}, p:{a:0,k:[100,100,0]}, a:{a:0,k:[0,0,0]}, s:{a:0,k:[100,100,100]} },
+        shapes:[{ ty:"gr", nm:"nucleusGroup", it:[
+          { ty:"el", p:{a:0,k:[0,0]}, s:{a:0,k:[46,46]}, nm:"e" },
+          { ty:"fl", c:{a:0,k:[1,0.706,0.329,1]}, o:{a:0,k:100}, nm:"f" },
+          { ty:"tr", p:{a:0,k:[0,0]}, a:{a:0,k:[0,0]}, s:{a:0,k:[100,100]}, r:{a:0,k:0}, o:{a:0,k:100} }
+        ]}]},
+      { ind:2, ty:4, nm:"orbit1", sr:1, ao:0, ip:0, op:90, st:0, bm:0,
+        ks:{ o:{a:0,k:100}, r:{a:1,k:[{t:0,s:[0]},{t:90,s:[360]}]}, p:{a:0,k:[100,100,0]}, a:{a:0,k:[0,0,0]}, s:{a:0,k:[100,100,100]} },
+        shapes:[{ ty:"gr", nm:"orbitGroup1", it:[
+          { ty:"el", p:{a:0,k:[66,0]}, s:{a:0,k:[16,16]}, nm:"e" },
+          { ty:"fl", c:{a:0,k:[0.29,0.67,0.97,1]}, o:{a:0,k:100}, nm:"f" },
+          { ty:"tr", p:{a:0,k:[0,0]}, a:{a:0,k:[0,0]}, s:{a:0,k:[100,100]}, r:{a:0,k:0}, o:{a:0,k:100} }
+        ]}]},
+      { ind:3, ty:4, nm:"orbit2", sr:1, ao:0, ip:0, op:90, st:0, bm:0,
+        ks:{ o:{a:0,k:100}, r:{a:1,k:[{t:0,s:[360]},{t:110,s:[0]}]}, p:{a:0,k:[100,100,0]}, a:{a:0,k:[0,0,0]}, s:{a:0,k:[100,100,100]} },
+        shapes:[{ ty:"gr", nm:"orbitGroup2", it:[
+          { ty:"el", p:{a:0,k:[0,58]}, s:{a:0,k:[13,13]}, nm:"e" },
+          { ty:"fl", c:{a:0,k:[0.97,0.51,0.31,1]}, o:{a:0,k:100}, nm:"f" },
+          { ty:"tr", p:{a:0,k:[0,0]}, a:{a:0,k:[0,0]}, s:{a:0,k:[100,100]}, r:{a:0,k:0}, o:{a:0,k:100} }
+        ]}]},
+      { ind:4, ty:4, nm:"ring", sr:1, ao:0, ip:0, op:90, st:0, bm:0,
+        ks:{ o:{a:0,k:100}, r:{a:0,k:0}, p:{a:0,k:[100,100,0]}, a:{a:0,k:[0,0,0]}, s:{a:0,k:[100,100,100]} },
+        shapes:[{ ty:"gr", nm:"ringGroup", it:[
+          { ty:"el", p:{a:0,k:[0,0]}, s:{a:0,k:[142,142]}, nm:"e" },
+          { ty:"st", c:{a:0,k:[0.29,0.42,0.58,1]}, o:{a:0,k:55}, w:{a:0,k:2}, nm:"s" },
+          { ty:"tr", p:{a:0,k:[0,0]}, a:{a:0,k:[0,0]}, s:{a:0,k:[100,100]}, r:{a:0,k:0}, o:{a:0,k:100} }
+        ]}]}
+    ]
+  };
+  if(window.lottie){
+    window.lottie.loadAnimation({
+      container: document.getElementById('lottieBox'),
+      renderer: 'svg', loop: true, autoplay: true, animationData: atomLottieData
+    });
+  }
+}catch(e){ /* Lottie yüklenemezse CSS spinner zaten yedek olarak gösteriliyor */ }
+
+/* ============================================================
+   ELEMENT VERİSİ  [no, sembol, ad(TR), kütle, kategori, faz, periyot, satır, sütun]
+   ============================================================ */
+const RAW = [
+[1,'H','Hidrojen',1.008,'ametal','gaz',1,1,1],[2,'He','Helyum',4.003,'soygaz','gaz',1,1,18],
+[3,'Li','Lityum',6.94,'alkali','katı',2,2,1],[4,'Be','Berilyum',9.012,'toprak-alkali','katı',2,2,2],
+[5,'B','Bor',10.81,'yarimetal','katı',2,2,13],[6,'C','Karbon',12.011,'ametal','katı',2,2,14],
+[7,'N','Azot',14.007,'ametal','gaz',2,2,15],[8,'O','Oksijen',15.999,'ametal','gaz',2,2,16],
+[9,'F','Flor',18.998,'halojen','gaz',2,2,17],[10,'Ne','Neon',20.180,'soygaz','gaz',2,2,18],
+[11,'Na','Sodyum',22.990,'alkali','katı',3,3,1],[12,'Mg','Magnezyum',24.305,'toprak-alkali','katı',3,3,2],
+[13,'Al','Alüminyum',26.982,'gecismetal-sonrasi','katı',3,3,13],[14,'Si','Silisyum',28.085,'yarimetal','katı',3,3,14],
+[15,'P','Fosfor',30.974,'ametal','katı',3,3,15],[16,'S','Kükürt',32.06,'ametal','katı',3,3,16],
+[17,'Cl','Klor',35.45,'halojen','gaz',3,3,17],[18,'Ar','Argon',39.948,'soygaz','gaz',3,3,18],
+[19,'K','Potasyum',39.098,'alkali','katı',4,4,1],[20,'Ca','Kalsiyum',40.078,'toprak-alkali','katı',4,4,2],
+[21,'Sc','Skandiyum',44.956,'gecis','katı',4,4,3],[22,'Ti','Titanyum',47.867,'gecis','katı',4,4,4],
+[23,'V','Vanadyum',50.942,'gecis','katı',4,4,5],[24,'Cr','Krom',51.996,'gecis','katı',4,4,6],
+[25,'Mn','Mangan',54.938,'gecis','katı',4,4,7],[26,'Fe','Demir',55.845,'gecis','katı',4,4,8],
+[27,'Co','Kobalt',58.933,'gecis','katı',4,4,9],[28,'Ni','Nikel',58.693,'gecis','katı',4,4,10],
+[29,'Cu','Bakır',63.546,'gecis','katı',4,4,11],[30,'Zn','Çinko',65.38,'gecis','katı',4,4,12],
+[31,'Ga','Galyum',69.723,'gecismetal-sonrasi','katı',4,4,13],[32,'Ge','Germanyum',72.630,'yarimetal','katı',4,4,14],
+[33,'As','Arsenik',74.922,'yarimetal','katı',4,4,15],[34,'Se','Selenyum',78.971,'ametal','katı',4,4,16],
+[35,'Br','Brom',79.904,'halojen','sıvı',4,4,17],[36,'Kr','Kripton',83.798,'soygaz','gaz',4,4,18],
+[37,'Rb','Rubidyum',85.468,'alkali','katı',5,5,1],[38,'Sr','Stronsiyum',87.62,'toprak-alkali','katı',5,5,2],
+[39,'Y','İtriyum',88.906,'gecis','katı',5,5,3],[40,'Zr','Zirkonyum',91.224,'gecis','katı',5,5,4],
+[41,'Nb','Niyobyum',92.906,'gecis','katı',5,5,5],[42,'Mo','Molibden',95.95,'gecis','katı',5,5,6],
+[43,'Tc','Teknesyum',98,'gecis','katı',5,5,7],[44,'Ru','Rutenyum',101.07,'gecis','katı',5,5,8],
+[45,'Rh','Rodyum',102.906,'gecis','katı',5,5,9],[46,'Pd','Paladyum',106.42,'gecis','katı',5,5,10],
+[47,'Ag','Gümüş',107.868,'gecis','katı',5,5,11],[48,'Cd','Kadmiyum',112.414,'gecis','katı',5,5,12],
+[49,'In','İndiyum',114.818,'gecismetal-sonrasi','katı',5,5,13],[50,'Sn','Kalay',118.710,'gecismetal-sonrasi','katı',5,5,14],
+[51,'Sb','Antimon',121.760,'yarimetal','katı',5,5,15],[52,'Te','Tellür',127.60,'yarimetal','katı',5,5,16],
+[53,'I','İyot',126.904,'halojen','katı',5,5,17],[54,'Xe','Ksenon',131.293,'soygaz','gaz',5,5,18],
+[55,'Cs','Sezyum',132.905,'alkali','katı',6,6,1],[56,'Ba','Baryum',137.327,'toprak-alkali','katı',6,6,2],
+[57,'La','Lantan',138.905,'lantanit','katı',6,6,3],
+[72,'Hf','Hafniyum',178.49,'gecis','katı',6,6,4],[73,'Ta','Tantal',180.948,'gecis','katı',6,6,5],
+[74,'W','Volfram',183.84,'gecis','katı',6,6,6],[75,'Re','Renyum',186.207,'gecis','katı',6,6,7],
+[76,'Os','Osmiyum',190.23,'gecis','katı',6,6,8],[77,'Ir','İridyum',192.217,'gecis','katı',6,6,9],
+[78,'Pt','Platin',195.084,'gecis','katı',6,6,10],[79,'Au','Altın',196.967,'gecis','katı',6,6,11],
+[80,'Hg','Cıva',200.592,'gecis','sıvı',6,6,12],[81,'Tl','Talyum',204.38,'gecismetal-sonrasi','katı',6,6,13],
+[82,'Pb','Kurşun',207.2,'gecismetal-sonrasi','katı',6,6,14],[83,'Bi','Bizmut',208.980,'gecismetal-sonrasi','katı',6,6,15],
+[84,'Po','Polonyum',209,'yarimetal','katı',6,6,16],[85,'At','Astatin',210,'halojen','katı',6,6,17],
+[86,'Rn','Radon',222,'soygaz','gaz',6,6,18],
+[87,'Fr','Fransiyum',223,'alkali','katı',7,7,1],[88,'Ra','Radyum',226,'toprak-alkali','katı',7,7,2],
+[89,'Ac','Aktinyum',227,'aktinit','katı',7,7,3],
+[104,'Rf','Rutherfordyum',267,'gecis','bilinmiyor',7,7,4],[105,'Db','Dubniyum',268,'gecis','bilinmiyor',7,7,5],
+[106,'Sg','Seaborgiyum',269,'gecis','bilinmiyor',7,7,6],[107,'Bh','Bohriyum',270,'gecis','bilinmiyor',7,7,7],
+[108,'Hs','Hassiyum',269,'gecis','bilinmiyor',7,7,8],[109,'Mt','Meitneryum',278,'bilinmiyor','bilinmiyor',7,7,9],
+[110,'Ds','Darmstadtiyum',281,'bilinmiyor','bilinmiyor',7,7,10],[111,'Rg','Röntgenyum',282,'bilinmiyor','bilinmiyor',7,7,11],
+[112,'Cn','Kopernikyum',285,'bilinmiyor','bilinmiyor',7,7,12],[113,'Nh','Nihonyum',286,'bilinmiyor','bilinmiyor',7,7,13],
+[114,'Fl','Flerovyum',289,'bilinmiyor','bilinmiyor',7,7,14],[115,'Mc','Moskovyum',290,'bilinmiyor','bilinmiyor',7,7,15],
+[116,'Lv','Livermoryum',293,'bilinmiyor','bilinmiyor',7,7,16],[117,'Ts','Tennessin',294,'halojen','bilinmiyor',7,7,17],
+[118,'Og','Oganesson',294,'soygaz','bilinmiyor',7,7,18],
+[58,'Ce','Seryum',140.116,'lantanit','katı',6,9,4],[59,'Pr','Praseodim',140.908,'lantanit','katı',6,9,5],
+[60,'Nd','Neodim',144.242,'lantanit','katı',6,9,6],[61,'Pm','Prometyum',145,'lantanit','katı',6,9,7],
+[62,'Sm','Samaryum',150.36,'lantanit','katı',6,9,8],[63,'Eu','Evropiyum',151.964,'lantanit','katı',6,9,9],
+[64,'Gd','Gadolinyum',157.25,'lantanit','katı',6,9,10],[65,'Tb','Terbiyum',158.925,'lantanit','katı',6,9,11],
+[66,'Dy','Disprozyum',162.500,'lantanit','katı',6,9,12],[67,'Ho','Holmiyum',164.930,'lantanit','katı',6,9,13],
+[68,'Er','Erbiyum',167.259,'lantanit','katı',6,9,14],[69,'Tm','Tulyum',168.934,'lantanit','katı',6,9,15],
+[70,'Yb','İterbiyum',173.045,'lantanit','katı',6,9,16],[71,'Lu','Lutesyum',174.967,'lantanit','katı',6,9,17],
+[90,'Th','Toryum',232.038,'aktinit','katı',7,10,4],[91,'Pa','Protaktinyum',231.036,'aktinit','katı',7,10,5],
+[92,'U','Uranyum',238.029,'aktinit','katı',7,10,6],[93,'Np','Neptünyum',237,'aktinit','bilinmiyor',7,10,7],
+[94,'Pu','Plütonyum',244,'aktinit','katı',7,10,8],[95,'Am','Amerikyum',243,'aktinit','bilinmiyor',7,10,9],
+[96,'Cm','Küriyum',247,'aktinit','bilinmiyor',7,10,10],[97,'Bk','Berkelyum',247,'aktinit','bilinmiyor',7,10,11],
+[98,'Cf','Kaliforniyum',251,'aktinit','bilinmiyor',7,10,12],[99,'Es','Aynştaynyum',252,'aktinit','bilinmiyor',7,10,13],
+[100,'Fm','Fermiyum',257,'aktinit','bilinmiyor',7,10,14],[101,'Md','Mendelevyum',258,'aktinit','bilinmiyor',7,10,15],
+[102,'No','Nobelyum',259,'aktinit','bilinmiyor',7,10,16],[103,'Lr','Lavrensiyum',266,'aktinit','bilinmiyor',7,10,17],
+];
+const ELEMENTS = RAW.map(r => ({no:r[0],sym:r[1],ad:r[2],kutle:r[3],kat:r[4],faz:r[5],per:r[6],row:r[7],col:r[8]}));
+const BY_NO = {}; ELEMENTS.forEach(e => BY_NO[e.no] = e);
+const ORDERED_NO = ELEMENTS.map(e=>e.no).sort((a,b)=>a-b);
+
+const EN_NAMES = {H:'Hydrogen',He:'Helium',Li:'Lithium',Be:'Beryllium',B:'Boron',C:'Carbon',N:'Nitrogen',O:'Oxygen',F:'Fluorine',Ne:'Neon',
+Na:'Sodium',Mg:'Magnesium',Al:'Aluminium',Si:'Silicon',P:'Phosphorus',S:'Sulfur',Cl:'Chlorine',Ar:'Argon',
+K:'Potassium',Ca:'Calcium',Sc:'Scandium',Ti:'Titanium',V:'Vanadium',Cr:'Chromium',Mn:'Manganese',Fe:'Iron',Co:'Cobalt',Ni:'Nickel',Cu:'Copper',Zn:'Zinc',
+Ga:'Gallium',Ge:'Germanium',As:'Arsenic',Se:'Selenium',Br:'Bromine',Kr:'Krypton',
+Rb:'Rubidium',Sr:'Strontium',Y:'Yttrium',Zr:'Zirconium',Nb:'Niobium',Mo:'Molybdenum',Tc:'Technetium',Ru:'Ruthenium',Rh:'Rhodium',Pd:'Palladium',Ag:'Silver',Cd:'Cadmium',
+In:'Indium',Sn:'Tin',Sb:'Antimony',Te:'Tellurium',I:'Iodine',Xe:'Xenon',
+Cs:'Caesium',Ba:'Barium',La:'Lanthanum',Hf:'Hafnium',Ta:'Tantalum',W:'Tungsten',Re:'Rhenium',Os:'Osmium',Ir:'Iridium',Pt:'Platinum',Au:'Gold',Hg:'Mercury',
+Tl:'Thallium',Pb:'Lead',Bi:'Bismuth',Po:'Polonium',At:'Astatine',Rn:'Radon',
+Fr:'Francium',Ra:'Radium',Ac:'Actinium',Rf:'Rutherfordium',Db:'Dubnium',Sg:'Seaborgium',Bh:'Bohrium',Hs:'Hassium',Mt:'Meitnerium',Ds:'Darmstadtium',Rg:'Roentgenium',Cn:'Copernicium',
+Nh:'Nihonium',Fl:'Flerovium',Mc:'Moscovium',Lv:'Livermorium',Ts:'Tennessine',Og:'Oganesson',
+Ce:'Cerium',Pr:'Praseodymium',Nd:'Neodymium',Pm:'Promethium',Sm:'Samarium',Eu:'Europium',Gd:'Gadolinium',Tb:'Terbium',Dy:'Dysprosium',Ho:'Holmium',Er:'Erbium',Tm:'Thulium',Yb:'Ytterbium',Lu:'Lutetium',
+Th:'Thorium',Pa:'Protactinium',U:'Uranium',Np:'Neptunium',Pu:'Plutonium',Am:'Americium',Cm:'Curium',Bk:'Berkelium',Cf:'Californium',Es:'Einsteinium',Fm:'Fermium',Md:'Mendelevium',No:'Nobelium',Lr:'Lawrencium'};
+
+/* Keşif yılı ve kâşif(ler) — atom numarasına göre. year:null = tarih öncesinden/antik çağdan beri bilinir. */
+const DISC_RAW = [
+[1,1766,'Henry Cavendish'],[2,1895,'William Ramsay'],[3,1817,'Johan A. Arfwedson'],[4,1798,'Louis-Nicolas Vauquelin'],
+[5,1808,'Gay-Lussac & Thénard'],[6,null,''],[7,1772,'Daniel Rutherford'],[8,1774,'Joseph Priestley'],
+[9,1886,'Henri Moissan'],[10,1898,'Ramsay & Travers'],[11,1807,'Humphry Davy'],[12,1808,'Humphry Davy'],
+[13,1825,'Hans Christian Ørsted'],[14,1824,'Jöns Jacob Berzelius'],[15,1669,'Hennig Brand'],[16,null,''],
+[17,1774,'Carl Wilhelm Scheele'],[18,1894,'Rayleigh & Ramsay'],[19,1807,'Humphry Davy'],[20,1808,'Humphry Davy'],
+[21,1879,'Lars Fredrik Nilson'],[22,1791,'William Gregor'],[23,1830,'Nils G. Sefström'],[24,1797,'Louis-Nicolas Vauquelin'],
+[25,1774,'Johan Gottlieb Gahn'],[26,null,''],[27,1735,'Georg Brandt'],[28,1751,'Axel F. Cronstedt'],
+[29,null,''],[30,1746,'Andreas S. Marggraf'],[31,1875,'P.É. Lecoq de Boisbaudran'],[32,1886,'Clemens Winkler'],
+[33,1250,'Albertus Magnus'],[34,1817,'Jöns Jacob Berzelius'],[35,1826,'Antoine Balard'],[36,1898,'Ramsay & Travers'],
+[37,1861,'Bunsen & Kirchhoff'],[38,1808,'Humphry Davy'],[39,1794,'Johan Gadolin'],[40,1789,'Martin H. Klaproth'],
+[41,1801,'Charles Hatchett'],[42,1778,'Carl Wilhelm Scheele'],[43,1937,'Perrier & Segrè'],[44,1844,'Karl Ernst Claus'],
+[45,1803,'William H. Wollaston'],[46,1803,'William H. Wollaston'],[47,null,''],[48,1817,'Friedrich Stromeyer'],
+[49,1863,'Reich & Richter'],[50,null,''],[51,null,''],[52,1782,'F.J. Müller von Reichenstein'],
+[53,1811,'Bernard Courtois'],[54,1898,'Ramsay & Travers'],[55,1860,'Bunsen & Kirchhoff'],[56,1808,'Humphry Davy'],
+[57,1839,'Carl Gustaf Mosander'],[58,1803,'Berzelius & Hisinger'],[59,1885,'Carl Auer von Welsbach'],[60,1885,'Carl Auer von Welsbach'],
+[61,1945,'Marinsky, Glendenin, Coryell'],[62,1879,'P.É. Lecoq de Boisbaudran'],[63,1901,'Eugène-A. Demarçay'],[64,1880,'J.C. Galissard de Marignac'],
+[65,1843,'Carl Gustaf Mosander'],[66,1886,'P.É. Lecoq de Boisbaudran'],[67,1878,'Delafontaine & Soret'],[68,1843,'Carl Gustaf Mosander'],
+[69,1879,'Per Teodor Cleve'],[70,1878,'J.C. Galissard de Marignac'],[71,1907,'Georges Urbain'],[72,1923,'Coster & de Hevesy'],
+[73,1802,'Anders G. Ekeberg'],[74,1783,'Elhuyar Kardeşler'],[75,1925,'Noddack, Tacke, Berg'],[76,1803,'Smithson Tennant'],
+[77,1803,'Smithson Tennant'],[78,1735,'Antonio de Ulloa'],[79,null,''],[80,null,''],
+[81,1861,'William Crookes'],[82,null,''],[83,1753,'Claude F. Geoffroy'],[84,1898,'Marie & Pierre Curie'],
+[85,1940,'Corson, MacKenzie, Segrè'],[86,1900,'Friedrich E. Dorn'],[87,1939,'Marguerite Perey'],[88,1898,'Marie & Pierre Curie'],
+[89,1899,'André-Louis Debierne'],[90,1828,'Jöns Jacob Berzelius'],[91,1913,'Fajans & Göhring'],[92,1789,'Martin H. Klaproth'],
+[93,1940,'McMillan & Abelson'],[94,1940,'Seaborg ve ekibi'],[95,1944,'Seaborg ve ekibi'],[96,1944,'Seaborg ve ekibi'],
+[97,1949,'Seaborg ve ekibi'],[98,1950,'Seaborg ve ekibi'],[99,1952,'Ghiorso ve ekibi'],[100,1952,'Ghiorso ve ekibi'],
+[101,1955,'Ghiorso ve ekibi'],[102,1966,'Dubna / Berkeley'],[103,1961,'Ghiorso ve ekibi'],[104,1969,'Dubna / Berkeley'],
+[105,1970,'Dubna / Berkeley'],[106,1974,'Berkeley Ekibi'],[107,1981,'GSI Darmstadt'],[108,1984,'GSI Darmstadt'],
+[109,1982,'GSI Darmstadt'],[110,1994,'GSI Darmstadt'],[111,1994,'GSI Darmstadt'],[112,1996,'GSI Darmstadt'],
+[113,2004,'RIKEN'],[114,1998,'Dubna'],[115,2003,'Dubna'],[116,2000,'Dubna'],[117,2010,'Dubna & Oak Ridge'],[118,2002,'Dubna'],
+];
+const DISCOVERY = {}; DISC_RAW.forEach(([no,year,by])=>{ DISCOVERY[no] = {year, by}; });
+
+/* Nerede/ne için kullanılır — sadece iyi bilinen, doğrulanabilir kullanım alanı olan elementler için (TR/EN) */
+const USES = {
+  1:{tr:'Amonyak ve gübre üretimi, roket yakıtı, yakıt hücreleri',en:'Ammonia and fertilizer production, rocket fuel, fuel cells'},
+  2:{tr:'Balonlar, MR cihazlarının soğutulması, dalış tüpleri',en:'Balloons, cooling MRI magnets, diving tanks'},
+  3:{tr:'Şarj edilebilir lityum-iyon piller',en:'Rechargeable lithium-ion batteries'},
+  4:{tr:'Havacılık alaşımları, röntgen ekipmanı pencereleri',en:'Aerospace alloys, X-ray equipment windows'},
+  5:{tr:'Borosilikat cam, deterjanlar, cam elyafı',en:'Borosilicate glass, detergents, fiberglass'},
+  6:{tr:'Çelik üretimi, kalem ucu (grafit), elmas, plastikler',en:'Steel production, pencil lead (graphite), diamonds, plastics'},
+  7:{tr:'Gübre, amonyak üretimi, sıvı azotla dondurma',en:'Fertilizer, ammonia production, cryogenic freezing'},
+  8:{tr:'Solunum, çelik üretimi, kaynak işlemleri',en:'Respiration, steel production, welding'},
+  9:{tr:'Diş macununda florür, Teflon, soğutucu gazlar',en:'Fluoride in toothpaste, Teflon, refrigerant gases'},
+  10:{tr:'Neon tabelalar, lazerler',en:'Neon signs, lasers'},
+  11:{tr:'Sofra tuzu, sabun, cam üretimi',en:'Table salt, soap, glassmaking'},
+  12:{tr:'Hafif uçak/otomobil alaşımları, havai fişek',en:'Lightweight aircraft/automotive alloys, fireworks'},
+  13:{tr:'Ambalaj (folyo), uçak gövdesi, mutfak eşyaları',en:'Packaging (foil), aircraft bodies, kitchenware'},
+  14:{tr:'Bilgisayar çipleri, cam, güneş panelleri',en:'Computer chips, glass, solar panels'},
+  15:{tr:'Gübre, kibrit, deterjan',en:'Fertilizer, matches, detergents'},
+  16:{tr:'Gübre, kükürt asidi üretimi, lastik vulkanizasyonu',en:'Fertilizer, sulfuric acid production, rubber vulcanization'},
+  17:{tr:'İçme suyu dezenfeksiyonu, PVC plastik',en:'Drinking water disinfection, PVC plastic'},
+  18:{tr:'Kaynak işlemlerinde koruyucu gaz, ampuller',en:'Shielding gas for welding, light bulbs'},
+  19:{tr:'Gübre, cam, sabun üretimi',en:'Fertilizer, glass, soap production'},
+  20:{tr:'Çimento, kireç, kemik ve diş sağlığı',en:'Cement, lime, bone and dental health'},
+  22:{tr:'Uçak parçaları, protezler, boya pigmenti',en:'Aircraft parts, implants, paint pigment'},
+  24:{tr:'Paslanmaz çelik, krom kaplama',en:'Stainless steel, chrome plating'},
+  25:{tr:'Çelik sertleştirme, piller',en:'Steel hardening, batteries'},
+  26:{tr:'Çelik üretimi, inşaat, otomotiv',en:'Steel production, construction, automotive'},
+  27:{tr:'Lityum-iyon pil katotları, mıknatıslar',en:'Lithium-ion battery cathodes, magnets'},
+  28:{tr:'Paslanmaz çelik, bozuk para, piller',en:'Stainless steel, coins, batteries'},
+  29:{tr:'Elektrik kabloları, boru tesisatı, para',en:'Electrical wiring, plumbing, coinage'},
+  30:{tr:'Galvanizli çelik, piller, güneş kremi',en:'Galvanized steel, batteries, sunscreen'},
+  31:{tr:'LED\u2019ler, yarı iletkenler',en:'LEDs, semiconductors'},
+  32:{tr:'Fiber optik kablolar, yarı iletkenler',en:'Fiber optic cables, semiconductors'},
+  34:{tr:'Fotokopi makineleri, cam üretimi',en:'Photocopiers, glassmaking'},
+  35:{tr:'Alev geciktiriciler, su arıtma',en:'Flame retardants, water treatment'},
+  36:{tr:'Fotoğraf flaşları, lazerler',en:'Photography flashes, lasers'},
+  37:{tr:'Atomik saatler',en:'Atomic clocks'},
+  38:{tr:'Havai fişekte kırmızı renk, seramik mıknatıslar',en:'Red color in fireworks, ceramic magnets'},
+  40:{tr:'Nükleer reaktör yakıt kaplamaları, seramik',en:'Nuclear reactor fuel cladding, ceramics'},
+  41:{tr:'Süper iletken mıknatıslar, çelik alaşımları',en:'Superconducting magnets, steel alloys'},
+  42:{tr:'Çelik sertleştirme, endüstriyel katalizörler',en:'Steel hardening, industrial catalysts'},
+  47:{tr:'Takı, elektronik, fotoğrafçılık, antibakteriyel kaplamalar',en:'Jewelry, electronics, photography, antibacterial coatings'},
+  48:{tr:'Nikel-kadmiyum piller, pigmentler',en:'Nickel-cadmium batteries, pigments'},
+  49:{tr:'Dokunmatik ekran kaplamaları (ITO)',en:'Touchscreen coatings (ITO)'},
+  50:{tr:'Lehim, teneke kutu kaplaması',en:'Solder, tin-plating for cans'},
+  51:{tr:'Alev geciktiriciler, akü plakaları',en:'Flame retardants, battery plates'},
+  53:{tr:'Dezenfektan, tiroit ilaçları, röntgen kontrast maddesi',en:'Disinfectants, thyroid medication, X-ray contrast agents'},
+  54:{tr:'Araba farları, uzay araçlarında itki gazı',en:'Car headlights, spacecraft propulsion gas'},
+  55:{tr:'Atomik saatler (saniyenin tanımı buna dayanır)',en:'Atomic clocks (defines the second)'},
+  56:{tr:'Röntgen kontrast maddesi (baryum lapası), havai fişek',en:'X-ray contrast agent (barium meal), fireworks'},
+  74:{tr:'Ampul filamanı, kesici takımlar',en:'Light bulb filaments, cutting tools'},
+  76:{tr:'Sertlik gerektiren alaşımlar, elektrik kontakları',en:'Hard-wearing alloys, electrical contacts'},
+  77:{tr:'Buji uçları, yüksek sıcaklık alaşımları',en:'Spark plug tips, high-temperature alloys'},
+  78:{tr:'Katalitik konvertör, takı, kanser ilaçları',en:'Catalytic converters, jewelry, cancer drugs'},
+  79:{tr:'Takı, elektronik bağlantılar, yatırım',en:'Jewelry, electronic connectors, investment'},
+  80:{tr:'Floresan lambalar, eski tip termometreler',en:'Fluorescent lamps, older thermometers'},
+  82:{tr:'Kurşun-asit akü, radyasyon kalkanı',en:'Lead-acid batteries, radiation shielding'},
+  83:{tr:'Mide ilaçları, kurşunsuz alaşımlar',en:'Stomach medicine, lead-free alloys'},
+  92:{tr:'Nükleer enerji santralleri',en:'Nuclear power plants'},
+  94:{tr:'Nükleer reaktörler, uzay araçları güç kaynağı (RTG)',en:'Nuclear reactors, spacecraft power sources (RTGs)'},
+};
+
+/* Değerli metaller — altın, gümüş ve platin grubu (nadir bulunur, korozyona dirençli) */
+const PRECIOUS_NOS = [47,79,44,45,46,76,77,78];
+
+const CATS = {
+  'alkali':{color:0xff6b6b,badge:'AL',tr:{label:'Alkali Metal',desc:'Yumuşak, parlak ve son derece reaktif metaller; su ile temas ettiğinde şiddetli tepki verir.'},en:{label:'Alkali Metal',desc:'Soft, shiny, highly reactive metals that react vigorously with water.'}},
+  'toprak-alkali':{color:0xffa94d,badge:'TA',tr:{label:'Toprak Alkali Metal',desc:'Alkali metallerden daha sert ve yüksek erime noktalı, hafif reaktif metaller.'},en:{label:'Alkaline Earth Metal',desc:'Harder and higher-melting than alkali metals, mildly reactive.'}},
+  'gecis':{color:0x4dabf7,badge:'GM',tr:{label:'Geçiş Metali',desc:'Yüksek erime noktalı, iyi elektrik ve ısı iletkenliğine sahip klasik metaller.'},en:{label:'Transition Metal',desc:'Classic metals with high melting points and strong conductivity.'}},
+  'gecismetal-sonrasi':{color:0x38d9a9,badge:'GS',tr:{label:'Geçiş Sonrası Metal',desc:'Geçiş metalleri ile yarı metaller arasında, yumuşak ve düşük erime noktalı metaller.'},en:{label:'Post-transition Metal',desc:'Soft, lower-melting metals between transition metals and metalloids.'}},
+  'yarimetal':{color:0xffd43b,badge:'YM',tr:{label:'Yarı Metal (Metaloid)',desc:'Hem metal hem ametal özellikleri taşıyan, yarı iletken uygulamalarında kullanılan elementler.'},en:{label:'Metalloid',desc:'Properties between metals and nonmetals, used in semiconductors.'}},
+  'ametal':{color:0x82c91e,badge:'AM',tr:{label:'Ametal',desc:'Elektriği zayıf ileten, canlı yaşamının temelini oluşturan reaktif elementler.'},en:{label:'Nonmetal',desc:'Poor electrical conductors that form the basis of living organisms.'}},
+  'halojen':{color:0x22d3ee,badge:'HL',tr:{label:'Halojen',desc:'Son derece reaktif, tuz oluşturucu elementler; çoğu toksik ve keskin kokuludur.'},en:{label:'Halogen',desc:'Highly reactive, salt-forming elements; mostly toxic and pungent.'}},
+  'soygaz':{color:0xb197fc,badge:'SG',tr:{label:'Soy Gaz',desc:'Kararlı elektron dizilimine sahip, neredeyse hiç tepkime vermeyen gazlar.'},en:{label:'Noble Gas',desc:'Stable elements with full electron shells that rarely react.'}},
+  'lantanit':{color:0xf783ac,badge:'LN',tr:{label:'Lantanit',desc:'Manyetik ve optik özellikleriyle teknolojide kritik öneme sahip nadir toprak elementleri.'},en:{label:'Lanthanide',desc:'Rare-earth elements critical to magnetic and optical technology.'}},
+  'aktinit':{color:0xe64980,badge:'AK',tr:{label:'Aktinit',desc:'Tamamı radyoaktif olan, ağır ve çoğunlukla yapay üretilen elementler.'},en:{label:'Actinide',desc:'Entirely radioactive, heavy elements, mostly synthetic.'}},
+  'bilinmiyor':{color:0x868e96,badge:'??',tr:{label:'Özellikleri Bilinmiyor',desc:'Parçacık hızlandırıcılarda bir seferde sadece birkaç atomu üretilebilen, saniyenin milyarda biri kadar sürede bozunan süper-ağır elementler. Bu kadar az ve kısa ömürlü madde ile kimyasal özellikler (renk, faz, iletkenlik vb.) laboratuvarda ölçülemediği için sınıflandırma tahminlere dayanır — bu yüzden "bilinmiyor" olarak işaretlenirler.'},en:{label:'Properties Unknown',desc:'Superheavy elements of which particle accelerators can produce only a handful of atoms at a time, decaying in fractions of a second. With so little short-lived material, chemical properties (color, phase, conductivity, etc.) can\u2019t be measured in the lab, so classification stays theoretical — hence "unknown".'}},
+};
+const FAZ_TR = {katı:'Katı','sıvı':'Sıvı',gaz:'Gaz',bilinmiyor:'Bilinmiyor'};
+const FAZ_EN = {katı:'Solid','sıvı':'Liquid',gaz:'Gas',bilinmiyor:'Unknown'};
+
+const I18N = {
+  tr:{loading:'Tablo yükleniyor',eyebrow:'Element Envanteri · 3D Model',title:'PERİYODİK TABLO',subtitle:'118 element · gerçek atom kütleleri ve sınıflandırma',
+    searchLabel:'Element ara',searchPh:'Element ara (Fe, Demir…)',legendTitle:'Kategoriler · izole etmek için tıkla',showAll:'Tümünü göster',
+    hintDragB:'Sürükle',hintDrag:'· döndür',hintScrollB:'Kaydır',hintScroll:'· yakınlaş',hintClickB:'Tıkla',hintClick:'· aç',hintKeyB:'Ok tuşları',hintKey:'· gezin',
+    statNo:'Atom Numarası',statMass:'Atom Kütlesi',statPer:'Periyot',statGrp:'Grup',statSeries:'Seri',statPhase:'Oda Sıc. Fazı',statSym:'Sembol',
+    lantanitS:'Lantanit',aktinitS:'Aktinit',compareHint:'Karşılaştırma modu açık — en fazla 4 element seçebilirsin, sonra "Karşılaştır"a bas.',
+    quizStart:'Yarışmayı Başlat',quizAgain:'Tekrar Oyna',quizDone:'Yarışma tamamlandı',quizOf:'Soru',viewed:'görüntülendi',
+    trayLabel:'Karşılaştırmak için seç (2-4)',compareGo:'Karşılaştır',ok:'Tamam',prev:'Önceki',next:'Sonraki',
+    trendLow:'Düşük kütle',trendHigh:'Yüksek kütle',trendOn:'Kütle trendi açıldı',trendOff:'Kütle trendi kapatıldı',
+    timelineTitle:'Element Keşif Zaman Çizelgesi',timelineSub:'1669\u2019dan 2016\u2019ya · kaydırarak gezinin',ancientLabel:'Antik Çağ',
+    wrongTag:'✕ Yanlış',continueLabel:'Devam Et',readFirst:'Önce soruyu oku',discoveredIn:'yılında keşfedildi',
+    preciousTag:'Değerli Metal',usesLabel:'Nerede Kullanılır?',preciousTitle:'Değerli Metaller',
+    preciousDesc:'Altın, gümüş ve platin grubu metaller — doğada ender bulunur, oksitlenmeye/korozyona son derece dirençlidir. Bu özellikleri onları binlerce yıldır mücevherde, para/yatırım aracında ve günümüzde elektronik ile endüstriyel katalizde vazgeçilmez kılıyor.',
+    introTitle:'Periyodik Tabloya Hoş Geldin',introSub:'Hızlı kullanım rehberi',
+    introDrag:'Sürükleyerek tabloyu döndür — tablonun arkasına geçemezsin.',
+    introScroll:'Fare tekerleğini veya iki parmak kaydırmayı kullanarak yakınlaş/uzaklaş.',
+    introClick:'Bir elemente tıkla veya Enter\u2019a bas, detayları tam ekran açılır.',
+    introKey:'Ok tuşlarıyla element ızgarasında gezinebilirsin, Tab ile de dolaşabilirsin.',
+    introLegend:'Sağ alttaki etiket düğmesi kategorileri açar — birine tıklayınca sadece o kategori parlak kalır.',
+    introSearch:'Üstteki büyüteç simgesine tıklayıp yazarak elementi bulup doğrudan açabilirsin.',
+    introCompare:'"Karşılaştır" ile 2-4 element seçip yan yana kıyaslayabilirsin.',
+    introQuiz:'"?" düğmesi 30 soruluk havuzdan rastgele 10 soruluk bir bilgi yarışması açar.',
+    introLesson:'"Ders Modu" birkaç element grubunu kısa açıklamalarla sırayla tanıtır.',
+    introTrend:'"Trend" düğmesi atom kütlesinin tablo boyunca nasıl değiştiğini renkle gösterir.',
+    introA11y:'Sağ üstteki düğmelerle kontrast, yazı boyutu ve sesi ayarlayabilirsin.',
+    introStart:'Başla',closeLabel:'Kapat',historyTitle:'Periyodik Tablonun Tarihçesi',historySub:'1789\u2019dan günümüze',
+    historyText1:'1789\u2019da Antoine Lavoisier, "Kimyasal Elementler Tablosu" adıyla bilinen 33 maddelik bir liste yayımladı — bunların bir kısmı gerçek element, bir kısmı ise henüz ayrıştırılamamış bileşiklerdi. 1829\u2019da Johann Döbereiner, benzer özellikteki elementleri üçlü gruplar ("triadlar") halinde sınıflandırmayı önerdi; bu, periyodiklik fikrinin ilk kıvılcımıydı.',
+    historyText2:'1869\u2019da Rus kimyager Dmitri Mendeleev, bilinen 63 elementi artan atom ağırlığına göre sıraya dizip benzer özellikteki elementleri aynı sütuna denk getirdi. Cesurca, henüz keşfedilmemiş elementler için tabloda boşluklar bıraktı ve onların özelliklerini bile tahmin etti — galyum ve germanyum gibi elementler yıllar sonra keşfedildiğinde tahminleri şaşırtıcı derecede doğru çıktı.',
+    historyText3:'1913\u2019te İngiliz fizikçi Henry Moseley, X-ışını spektroskopisi kullanarak elementlerin gerçek sıralama ölçütünün atom ağırlığı değil, çekirdekteki proton sayısı (atom numarası) olduğunu gösterdi. Bu, birkaç elementin Mendeleev\u2019in tablosundaki hatalı sırasını da düzeltti. 1940\u2019larda Glenn Seaborg, aktinit serisini tabloya ekleyerek modern düzenin son büyük yapısal değişikliğini yaptı.',
+    historyText4:'Günümüzde IUPAC (Uluslararası Temel ve Uygulamalı Kimya Birliği), parçacık hızlandırıcılarında sentezlenen yeni elementleri resmî olarak onaylayıp isimlendirmeye devam ediyor. Tablonun 7. periyodu 2016\u2019da nihonyum, moskovyum, tennessin ve oganessonun eklenmesiyle tamamlandı — böylece tablo bugünkü 118 elementlik haline ulaştı.'},
+  en:{loading:'Loading table',eyebrow:'Element Inventory · 3D Model',title:'PERIODIC TABLE',subtitle:'118 elements · real atomic masses & classification',
+    searchLabel:'Search element',searchPh:'Search element (Fe, Iron…)',legendTitle:'Categories · click to isolate',showAll:'Show all',
+    hintDragB:'Drag',hintDrag:'· rotate',hintScrollB:'Scroll',hintScroll:'· zoom',hintClickB:'Click',hintClick:'· open',hintKeyB:'Arrow keys',hintKey:'· navigate',
+    statNo:'Atomic Number',statMass:'Atomic Mass',statPer:'Period',statGrp:'Group',statSeries:'Series',statPhase:'Phase at RT',statSym:'Symbol',
+    lantanitS:'Lanthanide',aktinitS:'Actinide',compareHint:'Compare mode on — pick up to 4 elements, then press "Compare".',
+    quizStart:'Start Quiz',quizAgain:'Play Again',quizDone:'Quiz complete',quizOf:'Question',viewed:'viewed',
+    trayLabel:'Pick to compare (2-4)',compareGo:'Compare',ok:'OK',prev:'Prev',next:'Next',
+    trendLow:'Low mass',trendHigh:'High mass',trendOn:'Mass trend on',trendOff:'Mass trend off',
+    timelineTitle:'Element Discovery Timeline',timelineSub:'From 1669 to 2016 · scroll to explore',ancientLabel:'Ancient times',
+    wrongTag:'✕ Wrong',continueLabel:'Continue',readFirst:'Read the question first',discoveredIn:'discovered in',
+    preciousTag:'Precious Metal',usesLabel:'Where Is It Used?',preciousTitle:'Precious Metals',
+    preciousDesc:'Gold, silver, and the platinum-group metals — rare in nature and remarkably resistant to oxidation and corrosion. These traits have made them essential for jewelry and currency for millennia, and today for electronics and industrial catalysis.',
+    introTitle:'Welcome to the Periodic Table',introSub:'Quick guide',
+    introDrag:'Drag to rotate the table — you can never go behind it.',
+    introScroll:'Use the scroll wheel or a two-finger swipe to zoom in and out.',
+    introClick:'Click an element or press Enter to open its full-screen details.',
+    introKey:'Use arrow keys to move around the element grid, or Tab through it.',
+    introLegend:'The tag button bottom-right opens categories — click one to isolate just that group.',
+    introSearch:'Click the magnifier icon up top and type to find and open an element directly.',
+    introCompare:'Use "Compare" to pick 2-4 elements and see them side by side.',
+    introQuiz:'The "?" button starts a quiz — 10 random questions from a pool of 30.',
+    introLesson:'"Lesson mode" walks through a few element families with short explanations.',
+    introTrend:'The "Trend" button colors the table by how atomic mass changes across it.',
+    introA11y:'The buttons top-right control contrast, text size and sound.',
+    introStart:'Start',closeLabel:'Close',historyTitle:'History of the Periodic Table',historySub:'From 1789 to today',
+    historyText1:'In 1789 Antoine Lavoisier published a list of 33 substances in his "Table of Chemical Elements" — some were true elements, others compounds not yet broken down. In 1829 Johann Döbereiner proposed grouping elements with similar properties into "triads" of three — the first spark of the idea of periodicity.',
+    historyText2:'In 1869 Russian chemist Dmitri Mendeleev arranged the 63 known elements in order of increasing atomic weight, lining up elements with similar properties in the same column. Boldly, he left gaps in the table for elements not yet discovered and even predicted their properties — when elements like gallium and germanium were found years later, his predictions turned out to be remarkably accurate.',
+    historyText3:'In 1913 British physicist Henry Moseley used X-ray spectroscopy to show that the true ordering principle was not atomic weight but the number of protons in the nucleus — atomic number. This also fixed a few elements that sat in the wrong order in Mendeleev\u2019s table. In the 1940s Glenn Seaborg added the actinide series, the last major structural change to the table\u2019s modern layout.',
+    historyText4:'Today the IUPAC (International Union of Pure and Applied Chemistry) still formally approves and names new elements synthesized in particle accelerators. The table\u2019s 7th period was completed in 2016 with the addition of nihonium, moscovium, tennessine and oganesson — bringing the table to its current 118 elements.'}
+};
+let LANG = 'tr';
+function t(k){ return I18N[LANG][k] || k; }
+function elName(el){ return LANG==='tr' ? el.ad : EN_NAMES[el.sym]; }
+function catInfo(el){ return CATS[el.kat][LANG==='tr'?'tr':'en']; }
+function fazLabel(el){ return (LANG==='tr'?FAZ_TR:FAZ_EN)[el.faz]; }
+function round1(n){ return (Math.round(n*10)/10).toString(); }
+function shadeColor(hex,pct){ const num=parseInt(hex.slice(1),16); let r=(num>>16),g=(num>>8&0xff),b=(num&0xff);
+  r=Math.max(0,Math.min(255,r+pct)); g=Math.max(0,Math.min(255,g+pct)); b=Math.max(0,Math.min(255,b+pct));
+  return '#'+((1<<24)+(r<<16)+(g<<8)+b).toString(16).slice(1); }
+function hex6(n){ return '#'+n.toString(16).padStart(6,'0'); }
+
+/* ============================================================
+   SCORM ARAYÜZÜ (LMS dışında sessizce devre dışı kalır)
+   ============================================================ */
+const SCORM = (function(){
+  let api=null, ver=null, ready=false;
+  function find(win){ let n=0; while(win && n<10){
+      if(win.API) return {api:win.API,ver:'1.2'};
+      if(win.API_1484_11) return {api:win.API_1484_11,ver:'2004'};
+      if(win.parent && win.parent!==win) win=win.parent; else break; n++; } return null; }
+  function init(){ const f = find(window) || (window.opener && find(window.opener));
+    if(!f) return false; api=f.api; ver=f.ver;
+    try{ ready = ver==='1.2' ? !!api.LMSInitialize('') : !!api.Initialize(''); }catch(e){ ready=false; }
+    return ready; }
+  function set(k,v){ if(!ready) return; try{ ver==='1.2'?api.LMSSetValue(k,v):api.SetValue(k,v);}catch(e){} }
+  function get(k){ if(!ready) return ''; try{ return ver==='1.2'?api.LMSGetValue(k):api.GetValue(k);}catch(e){ return ''; } }
+  function commit(){ if(!ready) return; try{ ver==='1.2'?api.LMSCommit(''):api.Commit('');}catch(e){} }
+  function done(){ if(!ready) return; try{ ver==='1.2'?api.LMSFinish(''):api.Terminate('');}catch(e){} }
+  function complete(){ if(!ready) return; if(ver==='1.2'){ set('cmi.core.lesson_status','completed'); } else { set('cmi.completion_status','completed'); set('cmi.success_status','passed'); } commit(); }
+  function score(pct){ if(!ready) return; if(ver==='1.2'){ set('cmi.core.score.raw',String(pct)); } else { set('cmi.score.raw',String(pct)); set('cmi.score.scaled',String(pct/100)); } commit(); }
+  return {init,set,get,commit,done,complete,score, get ready(){return ready;}};
+})();
+SCORM.init();
+const viewedSet = new Set();
+(function restoreProgress(){
+  const raw = SCORM.get('cmi.suspend_data');
+  if(raw){ try{ JSON.parse(raw).forEach(n=>viewedSet.add(n)); }catch(e){} }
+})();
+function markViewed(no){
+  if(viewedSet.has(no)) return;
+  viewedSet.add(no);
+  SCORM.set('cmi.suspend_data', JSON.stringify([...viewedSet]));
+  SCORM.commit();
+  const btn = gridBtns[no]; if(btn) btn.classList.add('viewed');
+  if(viewedSet.size / ELEMENTS.length >= 0.6) SCORM.complete();
+}
+window.addEventListener('beforeunload', ()=>{ SCORM.commit(); SCORM.done(); });
+
+/* ============================================================
+   ORTAM / TERCİHLER
+   ============================================================ */
+const LITE = window.innerWidth < 760 || /Mobi|Android/i.test(navigator.userAgent);
+let reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let soundOn = true;
+let fontStep = 0; // -1,0,1,2
+
+/* ============================================================
+   SES EFEKTLERİ (Web Audio, dosya gerektirmez)
+   ============================================================ */
+let audioCtx=null;
+function ensureAudio(){ if(!soundOn) return; if(!audioCtx){ try{ audioCtx=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ return; } } if(audioCtx.state==='suspended') audioCtx.resume(); }
+function blip(freq,dur,type,vol){ if(!soundOn||!audioCtx) return; const t0=audioCtx.currentTime; const osc=audioCtx.createOscillator(); const gain=audioCtx.createGain();
+  osc.type=type||'sine'; osc.frequency.setValueAtTime(freq,t0); gain.gain.setValueAtTime(0,t0);
+  gain.gain.linearRampToValueAtTime(vol||0.05,t0+0.012); gain.gain.exponentialRampToValueAtTime(0.0001,t0+(dur||0.09));
+  osc.connect(gain).connect(audioCtx.destination); osc.start(t0); osc.stop(t0+(dur||0.09)+0.03); }
+function sweep(f0,f1,dur,vol){ if(!soundOn||!audioCtx) return; const t0=audioCtx.currentTime; const osc=audioCtx.createOscillator(); const gain=audioCtx.createGain();
+  osc.type='sine'; osc.frequency.setValueAtTime(f0,t0); osc.frequency.exponentialRampToValueAtTime(f1,t0+(dur||0.25));
+  gain.gain.setValueAtTime(0,t0); gain.gain.linearRampToValueAtTime(vol||0.05,t0+0.02); gain.gain.exponentialRampToValueAtTime(0.0001,t0+(dur||0.25));
+  osc.connect(gain).connect(audioCtx.destination); osc.start(t0); osc.stop(t0+(dur||0.25)+0.03); }
+
+function announce(msg){ document.getElementById('liveRegion').textContent = msg; }
+const warnModal = document.getElementById('warnModal');
+function showWarning(msg){
+  document.getElementById('warnText').textContent = msg;
+  warnModal.classList.add('open');
+  document.getElementById('warnOkBtn').focus();
+  announce(msg);
+}
+document.getElementById('warnOkBtn').addEventListener('click', ()=>warnModal.classList.remove('open'));
+warnModal.querySelector('.dim').addEventListener('click', ()=>warnModal.classList.remove('open'));
+window.addEventListener('keydown', e=>{ if(e.key==='Escape' && warnModal.classList.contains('open')) warnModal.classList.remove('open'); });
+
+/* ============================================================
+   THREE.JS SAHNESİ (sinematik)
+   ============================================================ */
+const wrap = document.getElementById('canvas-wrap');
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x050810, 0.02);
+
+const camera = new THREE.PerspectiveCamera(50, window.innerWidth/window.innerHeight, 0.05, 200);
+const HOME_POS = new THREE.Vector3(0, 0.6, 17);
+const HOME_TARGET = new THREE.Vector3(0, -0.3, 0);
+camera.position.copy(HOME_POS);
+
+const renderer = new THREE.WebGLRenderer({antialias:true, alpha:false, powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, LITE?1.5:2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setClearColor(0x050810, 1);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.72;
+wrap.appendChild(renderer.domElement);
+
+// Gerçekçi yansımalar için ortam haritası
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+scene.add(new THREE.AmbientLight(0x8899bb, 0.5));
+const key = new THREE.DirectionalLight(0xffffff, 0.55); key.position.set(6,10,12); scene.add(key);
+const rim = new THREE.PointLight(0xffb454, 0.18, 60); rim.position.set(-10,4,8); scene.add(rim);
+const rim2 = new THREE.PointLight(0x4dabf7, 0.12, 60); rim2.position.set(10,-6,6); scene.add(rim2);
+
+const spaceGroup = new THREE.Group(); scene.add(spaceGroup);
+function makeStarLayer(count,spread,depth,size,color,opacity){
+  const geo=new THREE.BufferGeometry(); const pos=new Float32Array(count*3);
+  for(let i=0;i<count;i++){ pos[i*3]=(Math.random()-0.5)*spread; pos[i*3+1]=(Math.random()-0.5)*spread*0.6; pos[i*3+2]=-depth-Math.random()*depth; }
+  geo.setAttribute('position', new THREE.BufferAttribute(pos,3));
+  const mat = new THREE.PointsMaterial({color,size,transparent:true,opacity,sizeAttenuation:true});
+  mat.fog = false; // arka plan yıldızları sahne sisinden etkilenmesin, hep belirgin kalsın
+  return new THREE.Points(geo, mat);
+}
+const starMul = LITE ? 0.55 : 1.4;
+spaceGroup.add(
+  makeStarLayer(900*starMul,110,28,0.075,0x5a72a0,0.85),
+  makeStarLayer(340*starMul,75,14,0.13,0xc3d4f0,0.95),
+  makeStarLayer(90*starMul,60,20,0.3,0xffb454,0.7)
+);
+function makeNebulaTexture(hex){ const c=document.createElement('canvas'); c.width=c.height=512; const ctx=c.getContext('2d');
+  const g=ctx.createRadialGradient(256,256,0,256,256,256); g.addColorStop(0,hex+'cc'); g.addColorStop(0.5,hex+'44'); g.addColorStop(1,hex+'00');
+  ctx.fillStyle=g; ctx.fillRect(0,0,512,512); return new THREE.CanvasTexture(c); }
+[['#4a34a0',-22,10,-28,30],['#1f6a82',24,-8,-32,26],['#8a3a68',-6,-14,-36,24],['#2a5aa0',16,14,-40,22]].forEach(([hex,x,y,z,s])=>{
+  const mat = new THREE.SpriteMaterial({map:makeNebulaTexture(hex),transparent:true,opacity:0.72,depthWrite:false});
+  mat.fog = false;
+  const spr=new THREE.Sprite(mat);
+  spr.position.set(x,y,z); spr.scale.set(s,s,1); spaceGroup.add(spr);
+});
+
+/* ---- Post-processing: bloom ---- */
+let composer = null;
+if(!LITE){
+  composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.12, 0.35, 0.62);
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+}
+
+/* ============================================================
+   ELEMENT KAROLARI
+   ============================================================ */
+const SPACING=1.16, CENTER_COL=9.5, CENTER_ROW=5.5, TILE_SIZE=0.98, TILE_DEPTH=0.92;
+
+function makeTileTexture(el){
+  const c=document.createElement('canvas'); c.width=c.height=256; const ctx=c.getContext('2d');
+  const hex=hex6(CATS[el.kat].color);
+  const g=ctx.createLinearGradient(0,0,256,256); g.addColorStop(0,hex); g.addColorStop(1,shadeColor(hex,-28));
+  ctx.fillStyle=g; ctx.fillRect(0,0,256,256);
+  ctx.strokeStyle='rgba(0,0,0,0.35)'; ctx.lineWidth=6; ctx.strokeRect(3,3,250,250);
+  for(let i=0;i<55;i++){ const sx=Math.random()*256, sy=Math.random()*256, sr=Math.random()*1.6+0.3;
+    ctx.fillStyle = Math.random()>0.5 ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.05)';
+    ctx.beginPath(); ctx.arc(sx,sy,sr,0,Math.PI*2); ctx.fill(); }
+  ctx.fillStyle='rgba(0,0,0,0.82)'; ctx.textBaseline='top';
+  ctx.font='600 26px "IBM Plex Mono", monospace'; ctx.textAlign='left'; ctx.fillText(el.no,16,14);
+  ctx.font='700 20px "IBM Plex Mono", monospace'; ctx.textAlign='right'; ctx.fillText(CATS[el.kat].badge,240,16);
+  ctx.font='800 108px "Orbitron", sans-serif'; ctx.textAlign='center'; ctx.fillText(el.sym,128,74);
+  ctx.font='500 24px "IBM Plex Mono", monospace'; ctx.textAlign='center'; ctx.fillStyle='rgba(0,0,0,0.68)'; ctx.fillText(round1(el.kutle),128,208);
+  const tex=new THREE.CanvasTexture(c); tex.anisotropy=4; tex.needsUpdate=true; return tex;
+}
+
+const tileGroup = new THREE.Group(); scene.add(tileGroup);
+const tiles = []; const tilesByNo = {};
+document.fonts.load('800 108px "Orbitron"').catch(()=>{});
+document.fonts.load('600 26px "IBM Plex Mono"').catch(()=>{});
+document.fonts.ready.then(buildTiles).catch(buildTiles);
+setTimeout(()=>{ if(!built) buildTiles(); }, 700);
+
+let built=false;
+function buildTiles(){
+  if(built) return; built=true;
+  const geo = new THREE.BoxGeometry(TILE_SIZE, TILE_SIZE, TILE_DEPTH);
+  ELEMENTS.forEach(el=>{
+    const x=(el.col-CENTER_COL)*SPACING, y=(CENTER_ROW-el.row)*SPACING;
+    const catColor = CATS[el.kat].color;
+    const metalish = ['gecis','alkali','toprak-alkali','gecismetal-sonrasi'].includes(el.kat);
+    const sideMat = new THREE.MeshPhysicalMaterial({color:catColor,roughness:metalish?0.52:0.82,metalness:metalish?0.55:0.1,emissive:catColor,emissiveIntensity:0.006,clearcoat:metalish?0.2:0,clearcoatRoughness:0.5});
+    const frontMat = new THREE.MeshPhysicalMaterial({map:makeTileTexture(el),roughness:metalish?0.46:0.68,metalness:metalish?0.5:0.06,emissive:catColor,emissiveIntensity:0.012,clearcoat:metalish?0.25:0.08,clearcoatRoughness:0.45});
+    const mesh = new THREE.Mesh(geo, [sideMat,sideMat,sideMat,sideMat,frontMat,sideMat]);
+    mesh.position.set(x,y,0);
+    mesh.userData = {el, baseScale:1, targetScale:1, baseOpacity:1, targetOpacity:1,
+      homePos:new THREE.Vector3(x,y,0), targetPos:new THREE.Vector3(x,y,0),
+      baseEmissive:0.012, targetEmissive:0.012};
+    tileGroup.add(mesh); tiles.push(mesh); tilesByNo[el.no] = mesh;
+  });
+  document.getElementById('loading').classList.add('hidden');
+}
+
+/* ============================================================
+   ORBIT CONTROLS — tablonun arkasına geçilemez
+   ============================================================ */
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.copy(HOME_TARGET);
+controls.enableDamping = true; controls.dampingFactor = 0.08; controls.enablePan = true;
+controls.screenSpacePanning = true;
+controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
+controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+controls.rotateSpeed = 0.55; controls.zoomSpeed = 0.8;
+controls.minDistance = 5.5; controls.maxDistance = 27;
+controls.minAzimuthAngle = -1.05; controls.maxAzimuthAngle = 1.05;
+controls.minPolarAngle = Math.PI/2 - 0.85; controls.maxPolarAngle = Math.PI/2 + 0.85;
+controls.update();
+
+let mouseNX=0, mouseNY=0;
+const MAX_PAN_X = 2.6;
+let panRecenter = false;
+renderer.domElement.addEventListener('pointerdown', e=>{ if(e.button===1) panRecenter=false; });
+window.addEventListener('pointerup', e=>{ if(e.button===1) panRecenter=true; });
+function clampPan(dt){
+  // Yalnızca yatay kaydırmaya izin verilir; dikey kaydırma sabitlenir
+  const dy = controls.target.y - HOME_TARGET.y;
+  if(Math.abs(dy) > 0.0001){ controls.target.y -= dy; camera.position.y -= dy; }
+  if(panRecenter){
+    const tx = controls.target.x;
+    if(Math.abs(tx) < 0.015){ controls.target.x = 0; panRecenter=false; }
+    else { const step = tx * Math.min(1, dt*3.2); controls.target.x -= step; camera.position.x -= step; }
+  } else if(Math.abs(controls.target.x) > MAX_PAN_X){
+    const clamped = THREE.MathUtils.clamp(controls.target.x, -MAX_PAN_X, MAX_PAN_X);
+    const delta = controls.target.x - clamped;
+    controls.target.x = clamped; camera.position.x -= delta;
+  }
+}
+window.addEventListener('mousemove', e=>{ mouseNX=(e.clientX/window.innerWidth)*2-1; mouseNY=(e.clientY/window.innerHeight)*2-1; });
+window.addEventListener('pointerdown', ()=>ensureAudio(), {once:false});
+
+/* ============================================================
+   ERİŞİLEBİLİR ELEMENT IZGARASI — ana etkileşim katmanı
+   ============================================================ */
+const gridEl = document.getElementById('a11yGrid');
+const gridBtns = {};
+let focusedNo = 1;
+let isolatedCat = null;
+let compareMode = false;
+let compareSlots = [];
+
+const GRID_COLS=18, GRID_ROWS=10, ROW_PAD=0.8; // dikey toplam birim = 10.8 (üstte/altta hafif boşluk payı)
+const CELL_W_PCT = 100/GRID_COLS;
+const CELL_H_PCT = 100/(GRID_ROWS+ROW_PAD);
+const TOP_PAD_PCT = (ROW_PAD/2)*CELL_H_PCT;
+const CELL_GAP = 0.08; // hücreler arası küçük görsel boşluk (yüzde birimi)
+
+ELEMENTS.forEach(el=>{
+  const b = document.createElement('button');
+  b.type='button'; b.className='cell'; b.dataset.cat = el.kat; b.dataset.no = el.no;
+  b.dataset.row = el.row; b.dataset.col = el.col;
+  b.style.left = ((el.col-1)*CELL_W_PCT + CELL_GAP) + '%';
+  b.style.width = (CELL_W_PCT - CELL_GAP*2) + '%';
+  b.style.top = (TOP_PAD_PCT + (el.row-1)*CELL_H_PCT + CELL_GAP) + '%';
+  b.style.height = (CELL_H_PCT - CELL_GAP*2) + '%';
+  b.tabIndex = el.no===1 ? 0 : -1;
+  b.textContent = el.sym;
+  b.setAttribute('role','gridcell');
+  b.addEventListener('focus', ()=>{ focusedNo = el.no; hoverElement(el.no); });
+  b.addEventListener('blur', ()=>unhoverElement(el.no));
+  b.addEventListener('click', ()=>activateElement(el.no));
+  b.addEventListener('keydown', onGridKeydown);
+  gridEl.appendChild(b);
+  gridBtns[el.no] = b;
+  if(viewedSet.has(el.no)) b.classList.add('viewed');
+});
+updateAriaLabels();
+
+function layoutA11yGrid(){
+  const wrapEl = document.getElementById('a11yGridWrap');
+  const rect = wrapEl.getBoundingClientRect();
+  const aspect = GRID_COLS/(GRID_ROWS+ROW_PAD);
+  let gw, gh;
+  if(rect.width/rect.height > aspect){ gh = rect.height; gw = gh*aspect; }
+  else { gw = Math.min(rect.width, 1500); gh = gw/aspect; }
+  gridEl.style.width = gw+'px';
+  gridEl.style.height = gh+'px';
+  gridEl.style.left = ((rect.width-gw)/2)+'px';
+  gridEl.style.top = ((rect.height-gh)/2)+'px';
+}
+layoutA11yGrid();
+window.addEventListener('resize', layoutA11yGrid);
+
+function updateAriaLabels(){
+  ELEMENTS.forEach(el=>{
+    const b = gridBtns[el.no];
+    b.setAttribute('aria-label', `${elName(el)}, ${t('statSym')} ${el.sym}, ${t('statNo')} ${el.no}, ${catInfo(el).label}, ${t('statMass')} ${round1(el.kutle)}`);
+  });
+}
+
+function hoverElement(no){
+  const mesh = tilesByNo[no]; if(!mesh) return;
+  if(panelOpen || flight) return;
+  tiles.forEach(m=>{ if(m!==mesh && !compareSlots.includes(m.userData.el.no)){ m.userData.targetScale = 1; m.userData.targetEmissive = 0.012; } });
+  mesh.userData.targetScale = 1.16;
+  mesh.userData.targetEmissive = 0.11;
+  const freq = 480 + (no % 24) * 16;
+  blip(freq, 0.07, 'triangle', 0.03);
+}
+function unhoverElement(no){
+  const mesh = tilesByNo[no]; if(!mesh) return;
+  mesh.userData.targetScale = 1;
+  if(compareSlots.includes(no)) return;
+  mesh.userData.targetEmissive = 0.012;
+}
+
+function onGridKeydown(e){
+  const el = BY_NO[focusedNo];
+  let targetRow = el.row, targetCol = el.col;
+  const findInRow = (row, fromCol, dir) => { for(let c=fromCol; c>=1 && c<=18; c+=dir){ const hit = ELEMENTS.find(x=>x.row===row && x.col===c); if(hit) return hit; } return null; };
+  const findInCol = (col, fromRow, dir) => { for(let r=fromRow; r>=1 && r<=10; r+=dir){ const hit = ELEMENTS.find(x=>x.row===r && x.col===col); if(hit) return hit; } return null; };
+  let next = null;
+  if(e.key==='ArrowRight') next = findInRow(el.row, el.col+1, 1);
+  else if(e.key==='ArrowLeft') next = findInRow(el.row, el.col-1, -1);
+  else if(e.key==='ArrowDown') next = findInCol(el.col, el.row+1, 1);
+  else if(e.key==='ArrowUp') next = findInCol(el.col, el.row-1, -1);
+  else if(e.key==='Home') next = findInRow(el.row, 1, 1);
+  else if(e.key==='End') next = findInRow(el.row, 18, -1);
+  else if(e.key==='Enter' || e.key===' '){ e.preventDefault(); activateElement(focusedNo); return; }
+  else return;
+  e.preventDefault();
+  if(next){ moveFocus(next.no); }
+}
+function moveFocus(no){
+  gridBtns[focusedNo].tabIndex = -1;
+  focusedNo = no;
+  const b = gridBtns[no]; b.tabIndex = 0; b.focus();
+}
+
+const NAV_KEYS = ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter',' '];
+window.addEventListener('keydown', e=>{
+  if(!NAV_KEYS.includes(e.key)) return;
+  const active = document.activeElement;
+  if(active && (active.tagName==='INPUT' || active.tagName==='TEXTAREA' || active.classList.contains('cell'))) return;
+  if(panelOpen || flight) return;
+  if(document.querySelector('.infoOverlay.open, #warnModal.open, #quizPanel.open, #comparePanel.open')) return;
+  e.preventDefault();
+  gridBtns[focusedNo].focus();
+  onGridKeydown(e);
+});
+
+function activateElement(no){
+  if(compareMode){ addToCompare(no); return; }
+  openElement(no);
+}
+
+/* ============================================================
+   FARE ETKİLEŞİMİ — doğrudan 3D nesnelerden ray-casting ile
+   (DOM ızgarası artık sadece klavye/ekran okuyucu için; fare her zaman
+    gerçekte görünen kutucukla birebir eşleşsin diye 3D'den okunur)
+   ============================================================ */
+const raycaster = new THREE.Raycaster();
+const pointerNDC = new THREE.Vector2();
+let rcHoveredNo = null, rcPointerDown = null;
+function setPointerNDC(e){
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointerNDC.x = ((e.clientX-rect.left)/rect.width)*2-1;
+  pointerNDC.y = -((e.clientY-rect.top)/rect.height)*2+1;
+}
+function pickTile(){
+  raycaster.setFromCamera(pointerNDC, camera);
+  const hits = raycaster.intersectObjects(tiles, false);
+  return hits.length ? hits[0].object : null;
+}
+renderer.domElement.addEventListener('pointerdown', e=>{ if(e.button===0) rcPointerDown = {x:e.clientX,y:e.clientY,t:performance.now()}; });
+renderer.domElement.addEventListener('pointermove', e=>{
+  setPointerNDC(e);
+  if(panelOpen || flight){ return; }
+  const hit = pickTile();
+  const no = hit ? hit.userData.el.no : null;
+  if(no !== rcHoveredNo){
+    if(rcHoveredNo!=null) unhoverElement(rcHoveredNo);
+    rcHoveredNo = no;
+    if(no!=null){ hoverElement(no); focusedNo = no; }
+    renderer.domElement.style.cursor = no!=null ? 'pointer' : (controls.enabled ? 'grab' : 'default');
+  }
+});
+renderer.domElement.addEventListener('pointerleave', ()=>{ if(rcHoveredNo!=null){ unhoverElement(rcHoveredNo); rcHoveredNo=null; } });
+renderer.domElement.addEventListener('pointerup', e=>{
+  if(!rcPointerDown || e.button!==0) return;
+  const dx=e.clientX-rcPointerDown.x, dy=e.clientY-rcPointerDown.y;
+  const dt=performance.now()-rcPointerDown.t;
+  const moved=Math.sqrt(dx*dx+dy*dy);
+  rcPointerDown=null;
+  if(moved<6 && dt<450 && !panelOpen && !flight){
+    setPointerNDC(e);
+    const hit = pickTile();
+    if(hit){ const no=hit.userData.el.no; moveFocus(no); activateElement(no); }
+  }
+});
+renderer.domElement.addEventListener('dblclick', ()=>{
+  if(panelOpen || flight) return;
+  startFlight(HOME_POS, HOME_TARGET, 0.7, ()=>{ controls.enabled = true; });
+  ensureAudio(); blip(500,0.08,'sine',0.04);
+});
+
+/* ============================================================
+   KATEGORİ İZOLASYON MODU
+   ============================================================ */
+const legendEl = document.getElementById('legend');
+Object.keys(CATS).forEach(key=>{
+  const btn = document.createElement('button');
+  btn.className='legend-item'; btn.dataset.cat=key; btn.setAttribute('aria-pressed','false');
+  btn.innerHTML = `<span class="legend-dot" style="background:${hex6(CATS[key].color)}"></span><span class="lbl"></span>`;
+  btn.addEventListener('click', ()=>toggleIsolate(key));
+  legendEl.appendChild(btn);
+});
+function refreshLegendLabels(){
+  document.querySelectorAll('.legend-item').forEach(btn=>{ btn.querySelector('.lbl').textContent = CATS[btn.dataset.cat][LANG].label; });
+}
+document.getElementById('resetIsolate').addEventListener('click', ()=>{ if(isolatedCat) toggleIsolate(isolatedCat); if(preciousActive) setPreciousActive(false); });
+
+const legendToggleBtn = document.getElementById('legendToggle');
+legendToggleBtn.addEventListener('click', ()=>{
+  legendEl.classList.remove('collapsed');
+  legendToggleBtn.classList.add('hide');
+  legendToggleBtn.style.animation = 'none';
+});
+document.getElementById('legendMin').addEventListener('click', ()=>{
+  legendEl.classList.add('collapsed');
+  legendToggleBtn.classList.remove('hide');
+});
+
+function toggleIsolate(key){
+  isolatedCat = (isolatedCat===key) ? null : key;
+  if(isolatedCat && preciousActive) setPreciousActive(false);
+  document.querySelectorAll('.legend-item').forEach(b=>b.setAttribute('aria-pressed', String(b.dataset.cat===isolatedCat)));
+  document.getElementById('resetIsolate').classList.toggle('show', !!isolatedCat);
+  ELEMENTS.forEach(el=>{
+    const match = !isolatedCat || el.kat===isolatedCat;
+    const mesh = tilesByNo[el.no]; if(mesh) mesh.userData.targetOpacity = match ? 1 : 0.05;
+    const btn = gridBtns[el.no];
+    btn.classList.toggle('dim', !match);
+    btn.tabIndex = match ? (el.no===focusedNo?0:-1) : -1;
+  });
+  if(isolatedCat) announce(`${CATS[isolatedCat][LANG].label} ${LANG==='tr'?'izole edildi':'isolated'}`);
+  else announce(LANG==='tr'?'Tüm elementler gösteriliyor':'Showing all elements');
+}
+
+/* ---- Değerli metaller vurgusu ---- */
+let preciousActive = false;
+function setPreciousActive(on){
+  preciousActive = on;
+  document.getElementById('preciousToggle').setAttribute('aria-pressed', String(on));
+  ELEMENTS.forEach(el=>{
+    const match = !preciousActive || PRECIOUS_NOS.includes(el.no);
+    const mesh = tilesByNo[el.no]; if(mesh) mesh.userData.targetOpacity = match ? 1 : 0.05;
+    const btn = gridBtns[el.no];
+    btn.classList.toggle('dim', !match);
+    btn.tabIndex = match ? (el.no===focusedNo?0:-1) : -1;
+  });
+  announce(on ? t('preciousTitle') : (LANG==='tr'?'Tüm elementler gösteriliyor':'Showing all elements'));
+}
+document.getElementById('preciousToggle').addEventListener('click', ()=>{
+  if(!preciousActive && isolatedCat) toggleIsolate(isolatedCat); // kategori izolasyonunu kapat
+  setPreciousActive(!preciousActive);
+});
+
+/* ============================================================
+   DERS MODU — birkaç element ailesini kısa açıklamalarla tanıtır
+   ============================================================ */
+const LESSONS = [
+  {cat:'alkali', tr:'Alkali metaller (Li, Na, K…) neden bu kadar reaktif? Dış kabuklarında tek bir elektron taşırlar ve bu elektronu kolayca bırakarak kararlı hale gelirler — bu yüzden suyla temas ettiklerinde şiddetli tepki verirler.', en:'Why are alkali metals (Li, Na, K…) so reactive? They carry a single outer electron and give it up easily to become stable — which is why they react violently with water.'},
+  {cat:'soygaz', tr:'Soy gazlar (He, Ne, Ar…) dış elektron kabukları tamamen dolu olduğu için neredeyse hiç tepkimeye girmez — kimyada "kararlılığın" örneğidirler.', en:'Noble gases (He, Ne, Ar…) have completely full outer electron shells, so they barely react at all — they\u2019re chemistry\u2019s example of stability.'},
+  {cat:'halojen', tr:'Halojenler (F, Cl, Br…) dış kabuklarında bir elektron eksiktir; bu yüzden elektron kapmaya çok isteklidirler ve son derece reaktif, tuz oluşturan elementlerdir.', en:'Halogens (F, Cl, Br…) are one electron short of a full shell, so they\u2019re eager to grab one — making them highly reactive, salt-forming elements.'},
+  {cat:'gecis', tr:'Geçiş metalleri (Fe, Cu, Au…) elektronlarını iç kabuklarda da tutabildikleri için birden çok yükseltgenme basamağı gösterebilir; bu da onları renkli bileşikler ve iyi katalizörler yapar.', en:'Transition metals (Fe, Cu, Au…) can hold electrons in inner shells too, giving them multiple oxidation states — which makes for colorful compounds and good catalysts.'},
+  {cat:'lantanit', tr:'Lantanitler birbirine çok benzeyen kimyasal davranışlara sahiptir çünkü eklenen elektronlar en dıştaki değil, içeride bir alt kabuğu doldurur — bu da onları mıknatıslarda ve lazerlerde değerli kılan manyetik özellikler verir.', en:'Lanthanides behave very similarly to each other because their added electrons fill an inner subshell rather than the outermost one — giving them the magnetic properties prized in magnets and lasers.'},
+  {cat:'bilinmiyor', tr:'Bu grup (Mt, Ds, Rg…) parçacık hızlandırıcılarda bir seferde sadece birkaç atom üretilebilen, saniyenin milyarda biri kadar yaşayan süper-ağır elementlerden oluşur — özellikleri ölçülemediği için "bilinmiyor" olarak sınıflandırılırlar.', en:'This group (Mt, Ds, Rg…) is made of superheavy elements of which only a handful of atoms can ever be produced, living for fractions of a second — their properties can\u2019t be measured, so they\u2019re classed as "unknown".'},
+];
+let lessonIdx = -1;
+const lessonPanel = document.getElementById('lessonPanel');
+function renderLessonText(){
+  if(lessonIdx<0) return;
+  const l = LESSONS[lessonIdx];
+  document.getElementById('lessonCat').textContent = CATS[l.cat][LANG].label;
+  document.getElementById('lessonText').textContent = l[LANG];
+  document.getElementById('lessonStep').textContent = `${lessonIdx+1}/${LESSONS.length}`;
+}
+function showLesson(i){
+  const newIdx = (i+LESSONS.length)%LESSONS.length;
+  const l = LESSONS[newIdx];
+  if(isolatedCat !== l.cat) toggleIsolate(l.cat);
+  lessonIdx = newIdx;
+  renderLessonText();
+  lessonPanel.classList.add('show');
+}
+wireToggle('lessonToggle', ()=>{ if(lessonPanel.classList.contains('show')){ exitLesson(); } else { showLesson(0); } });
+document.getElementById('lessonPrev').addEventListener('click', ()=>showLesson(lessonIdx-1));
+document.getElementById('lessonNext').addEventListener('click', ()=>showLesson(lessonIdx+1));
+document.getElementById('lessonCloseBtn').addEventListener('click', exitLesson);
+function exitLesson(){ lessonPanel.classList.remove('show'); lessonIdx=-1; toggleIsolate(null); }
+
+/* ============================================================
+   TREND GÖRSELLEŞTİRME — atom kütlesine göre renk skalası
+   ============================================================ */
+let trendActive = false;
+const massValues = ELEMENTS.map(e=>e.kutle);
+const massMin = Math.min(...massValues), massMax = Math.max(...massValues);
+function trendColor(frac){
+  const c1=new THREE.Color(0x4dabf7), c2=new THREE.Color(0xffd43b), c3=new THREE.Color(0xff6b6b);
+  const out = new THREE.Color();
+  if(frac<0.5) out.copy(c1).lerp(c2, frac/0.5); else out.copy(c2).lerp(c3, (frac-0.5)/0.5);
+  return out;
+}
+wireToggle('trendToggle', ()=>{
+  trendActive = !trendActive;
+  document.getElementById('trendToggle').setAttribute('aria-pressed', String(trendActive));
+  document.getElementById('trendLegend').classList.toggle('show', trendActive);
+  ELEMENTS.forEach(el=>{
+    const mesh = tilesByNo[el.no]; if(!mesh || !Array.isArray(mesh.material)) return;
+    const target = trendActive ? trendColor((el.kutle-massMin)/(massMax-massMin)) : new THREE.Color(CATS[el.kat].color);
+    mesh.material.forEach(mm=>mm.color.copy(target));
+  });
+  announce(trendActive ? t('trendOn') : t('trendOff'));
+});
+
+/* ============================================================
+   KEŞİF ZAMAN ÇİZELGESİ
+   ============================================================ */
+const YEAR_MIN = 1660, YEAR_MAX = 2018, PX_PER_YEAR = 22, ANCIENT_W = 320, PAD_L = 60, PAD_R = 80;
+const TL_SIDE_TIERS = 4, TL_MIN_GAP = 146, TL_STEM_STEP = 32, TL_STEM_BASE = 28, LINE_TOP = 220;
+let tlZoom = 1;
+function timelineX(year){
+  if(year==null) return null;
+  return (ANCIENT_W + PAD_L + (year - YEAR_MIN) * PX_PER_YEAR) * tlZoom;
+}
+
+function buildTimeline(){
+  const track = document.getElementById('timelineTrack');
+  track.innerHTML = '';
+  const ancientWZ = ANCIENT_W * tlZoom, padLZ = PAD_L * tlZoom, padRZ = PAD_R * tlZoom;
+  const trackWidth = ancientWZ + padLZ + (YEAR_MAX - YEAR_MIN) * PX_PER_YEAR * tlZoom + padRZ;
+  track.style.width = trackWidth + 'px';
+
+  // antik çağ bandı
+  const band = document.createElement('div');
+  band.className = 'tlAncientBand'; band.style.width = ancientWZ + 'px';
+  track.appendChild(band);
+  const tag = document.createElement('div');
+  tag.className = 'tlAncientTag'; tag.setAttribute('data-i18n','ancientLabel'); tag.textContent = t('ancientLabel');
+  track.appendChild(tag);
+
+  // ana çizgi (simetri ekseni)
+  const line = document.createElement('div'); line.className = 'tlLine'; line.style.width = trackWidth+'px'; line.style.top = LINE_TOP+'px';
+  track.appendChild(line);
+
+  // yıl işaretleri — çizginin hemen üstünde kısa çentikler, sayılar en altta ayrı bir sırada
+  const tickY = LINE_TOP - (TL_STEM_BASE + (TL_SIDE_TIERS-1)*TL_STEM_STEP) - 78;
+  for(let y = Math.ceil(YEAR_MIN/20)*20; y <= YEAR_MAX; y += 20){
+    const x = timelineX(y);
+    const tick = document.createElement('div'); tick.className='tlTickMark'; tick.style.left = x+'px'; tick.style.top = tickY+'px';
+    track.appendChild(tick);
+    const lbl = document.createElement('div'); lbl.className='tlTickLabel'; lbl.style.left = x+'px'; lbl.style.top = (tickY-16)+'px'; lbl.textContent = y;
+    track.appendChild(lbl);
+  }
+
+  // elementleri x konumuna göre hazırla
+  const ancientList = ELEMENTS.filter(el => DISCOVERY[el.no] && DISCOVERY[el.no].year==null);
+  const datedList = ELEMENTS.filter(el => DISCOVERY[el.no] && DISCOVERY[el.no].year!=null)
+    .sort((a,b)=>DISCOVERY[a.no].year - DISCOVERY[b.no].year);
+
+  // aynı yıl + aynı kâşife sahip elementleri tek etikette birleştir (örn. Ne·Kr·Xe — 1898 Ramsay & Travers)
+  const groupMap = new Map();
+  datedList.forEach(el=>{
+    const d = DISCOVERY[el.no];
+    const key = d.year+'|'+d.by;
+    if(!groupMap.has(key)) groupMap.set(key, []);
+    groupMap.get(key).push(el);
+  });
+
+  const items = [];
+  ancientList.forEach((el,i)=>{
+    const x = (26 + (i*(ANCIENT_W-52))/(Math.max(1,ancientList.length-1))) * tlZoom;
+    items.push({els:[el], x});
+  });
+  groupMap.forEach(group=>{ items.push({els:group, x: timelineX(DISCOVERY[group[0].no].year)}); });
+  items.sort((a,b)=>a.x-b.x);
+
+  // çakışmayı önlemek için: çizginin ÜSTÜ ve ALTI birlikte 2×TIERS "yuva" olarak kullanılır
+  // (ilk yarı yuvalar üstte, ikinci yarı altta) — bu, tek yönlü istiflemeye göre kapasiteyi ikiye katlar
+  const TOTAL_SLOTS = TL_SIDE_TIERS * 2;
+  const slotLastX = new Array(TOTAL_SLOTS).fill(-99999);
+  items.forEach(item=>{
+    let chosen = 0, bestSlack = -Infinity;
+    for(let si=0; si<TOTAL_SLOTS; si++){
+      const slack = item.x - slotLastX[si];
+      if(slack >= TL_MIN_GAP && slack > bestSlack){ bestSlack = slack; chosen = si; }
+    }
+    if(bestSlack === -Infinity){
+      let minX = Infinity;
+      slotLastX.forEach((v,si)=>{ if(v<minX){ minX=v; chosen=si; } });
+    }
+    item.slot = chosen;
+    slotLastX[chosen] = item.x;
+  });
+
+  items.forEach(({els,x,slot})=>{
+    const primary = els[0];
+    const cat = CATS[primary.kat];
+    const hex = hex6(cat.color);
+    const above = slot < TL_SIDE_TIERS;
+    const tier = above ? slot : slot - TL_SIDE_TIERS;
+    const stemH = TL_STEM_BASE + tier*TL_STEM_STEP;
+    const d = DISCOVERY[primary.no];
+
+    const openEl = (no)=>{
+      timelineModal.classList.remove('open');
+      setTimeout(()=>{ moveFocus(no); activateElement(no); }, 260);
+    };
+
+    // gruptaki her element için kendi rengiyle ayrı, hafif kaydırılmış bir nokta (çizgi üzerinde)
+    els.forEach((el,i)=>{
+      const jitter = els.length>1 ? (i-(els.length-1)/2)*8 : 0;
+      const dot = document.createElement('div');
+      dot.className = 'tlDot'; dot.style.left = (x+jitter)+'px'; dot.style.top = LINE_TOP+'px';
+      dot.style.background = hex6(CATS[el.kat].color);
+      dot.tabIndex = 0; dot.setAttribute('role','button'); dot.setAttribute('aria-label', elName(el));
+      track.appendChild(dot);
+      dot.addEventListener('click', ()=>openEl(el.no));
+      dot.addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); openEl(el.no); } });
+    });
+
+    const stem = document.createElement('div');
+    stem.className = 'tlStem'; stem.style.left = x+'px'; stem.style.height = stemH+'px';
+    if(above){ stem.style.top = LINE_TOP+'px'; stem.style.transform = `translateY(-${stemH}px)`; }
+    else { stem.style.top = LINE_TOP+'px'; stem.style.transform = 'none'; }
+    track.appendChild(stem);
+
+    const label = document.createElement('button');
+    label.type = 'button'; label.className = 'tlLabel'; label.style.left = x+'px';
+    label.style.top = above ? (LINE_TOP - stemH - 54) + 'px' : (LINE_TOP + stemH + 12) + 'px';
+    const symTxt = els.map(e=>e.sym).join(' · ');
+    const yearTxt = d.year==null ? t('ancientLabel') : d.year;
+    const byTxt = d.year==null ? '' : d.by;
+    label.innerHTML = above
+      ? `<div class="sym" style="color:${hex}">${symTxt}</div>${byTxt?`<div class="by">${byTxt}</div>`:''}<div class="yr">${yearTxt}</div>`
+      : `<div class="yr">${yearTxt}</div>${byTxt?`<div class="by">${byTxt}</div>`:''}<div class="sym" style="color:${hex}">${symTxt}</div>`;
+    label.setAttribute('aria-label', `${els.map(elName).join(', ')} — ${byTxt||t('ancientLabel')} ${d.year||''}`);
+    track.appendChild(label);
+    label.addEventListener('click', ()=>openEl(primary.no));
+  });
+}
+
+function zoomTimeline(dir){
+  const old = tlZoom;
+  tlZoom = Math.min(2.2, Math.max(0.6, Math.round((tlZoom + dir*0.3)*10)/10));
+  if(tlZoom===old) return;
+  const scrollEl = document.getElementById('timelineScroll');
+  const ratio = tlZoom/old;
+  const oldScroll = scrollEl.scrollLeft, oldCenter = oldScroll + scrollEl.clientWidth/2;
+  buildTimeline();
+  scrollEl.scrollLeft = oldCenter*ratio - scrollEl.clientWidth/2;
+}
+wireToggle('tlZoomIn', ()=>zoomTimeline(1));
+wireToggle('tlZoomOut', ()=>zoomTimeline(-1));
+
+const timelineModal = document.getElementById('timelineModal');
+wireToggle('timelineToggle', ()=>{
+  buildTimeline();
+  timelineModal.classList.add('open');
+  document.getElementById('timelineCloseBtn').focus();
+});
+document.getElementById('timelineCloseBtn').addEventListener('click', ()=>timelineModal.classList.remove('open'));
+timelineModal.querySelector('.dim').addEventListener('click', ()=>timelineModal.classList.remove('open'));
+window.addEventListener('keydown', e=>{ if(e.key==='Escape' && timelineModal.classList.contains('open')) timelineModal.classList.remove('open'); });
+
+// fare ile sürükleyerek yatay kaydırma
+(function enableDragScroll(){
+  const el = document.getElementById('timelineScroll');
+  let down=false, startX=0, startScroll=0;
+  el.addEventListener('pointerdown', e=>{ down=true; startX=e.clientX; startScroll=el.scrollLeft; el.classList.add('dragging'); });
+  window.addEventListener('pointermove', e=>{ if(!down) return; el.scrollLeft = startScroll - (e.clientX-startX); });
+  window.addEventListener('pointerup', ()=>{ down=false; el.classList.remove('dragging'); });
+})();
+
+
+/* ============================================================
+   ARAMA — yazdıkça filtrelenen açılır liste (tam liste gösterilmez)
+   ============================================================ */
+const searchInput = document.getElementById('searchInput');
+const searchWrapEl2 = document.getElementById('searchWrap');
+const searchIconBtn = document.getElementById('searchIconBtn');
+function expandSearch(){ searchWrapEl2.classList.add('expanded'); searchInput.focus(); }
+function collapseSearch(){ if(!searchInput.value){ searchWrapEl2.classList.remove('expanded'); closeSearchResults(); } }
+searchIconBtn.addEventListener('click', ()=>{ searchWrapEl2.classList.contains('expanded') ? searchInput.focus() : expandSearch(); });
+document.addEventListener('click', e=>{ if(!e.target.closest('#searchWrap') && !e.target.closest('#searchResults')) collapseSearch(); });
+const searchResultsEl = document.getElementById('searchResults');
+function norm(s){ return s.toLocaleLowerCase('tr').replace(/i̇/g,'i'); }
+let searchActive=-1, searchMatches=[];
+function rebuildSearchList(){ /* dil değişince yeniden aranacak, statik liste tutulmuyor */ }
+function runSearch(q){
+  q = norm(q.trim());
+  if(!q){ closeSearchResults(); return; }
+  searchMatches = ELEMENTS.filter(el => norm(el.sym).startsWith(q) || norm(elName(el)).includes(q) || String(el.no)===q).slice(0,8);
+  if(!searchMatches.length){ searchResultsEl.innerHTML = `<div class="searchItem" style="cursor:default">${LANG==='tr'?'Sonuç yok':'No results'}</div>`; searchResultsEl.classList.add('show'); searchInput.setAttribute('aria-expanded','true'); return; }
+  searchActive = 0;
+  searchResultsEl.innerHTML = searchMatches.map((el,i)=>{
+    const hex = hex6(CATS[el.kat].color);
+    return `<div class="searchItem${i===0?' active':''}" role="option" data-no="${el.no}"><span class="sw" style="background:${hex}"></span><b>${el.sym}</b> — ${elName(el)}</div>`;
+  }).join('');
+  searchResultsEl.classList.add('show'); searchInput.setAttribute('aria-expanded','true');
+  searchResultsEl.querySelectorAll('.searchItem[data-no]').forEach(it=>{
+    it.addEventListener('mousedown', e=>{ e.preventDefault(); selectSearchResult(it.dataset.no*1); });
+  });
+}
+function closeSearchResults(){ searchResultsEl.classList.remove('show'); searchResultsEl.innerHTML=''; searchInput.setAttribute('aria-expanded','false'); searchMatches=[]; searchActive=-1; }
+function selectSearchResult(no){
+  moveFocus(no); activateElement(no); searchInput.value=''; closeSearchResults();
+}
+searchInput.addEventListener('input', ()=>runSearch(searchInput.value));
+searchInput.addEventListener('keydown', e=>{
+  if(!searchMatches.length){ return; }
+  if(e.key==='ArrowDown'){ e.preventDefault(); searchActive=Math.min(searchActive+1, searchMatches.length-1); highlightSearch(); }
+  else if(e.key==='ArrowUp'){ e.preventDefault(); searchActive=Math.max(searchActive-1,0); highlightSearch(); }
+  else if(e.key==='Enter'){ e.preventDefault(); if(searchActive>=0) selectSearchResult(searchMatches[searchActive].no); }
+  else if(e.key==='Escape'){ closeSearchResults(); collapseSearch(); }
+});
+function highlightSearch(){
+  searchResultsEl.querySelectorAll('.searchItem').forEach((it,i)=>it.classList.toggle('active', i===searchActive));
+}
+document.addEventListener('click', e=>{ if(!e.target.closest('#searchWrap') && !e.target.closest('#searchResults')) closeSearchResults(); });
+
+/* ============================================================
+   FULLSCREEN DETAY KARTI
+   ============================================================ */
+const detailEl=document.getElementById('detail'), hintEl=document.getElementById('hint'), headerEl=document.getElementById('header'), toolbarEl=document.getElementById('toolbar'), searchWrapEl=document.getElementById('searchWrap');
+let panelOpen=false, flight=false, openTile=null, lastFocusedBtn=null;
+
+function startFlight(toPos,toTarget,durationSec,onDone){
+  flight = true;
+  controls.enabled = false;
+  const dur = reducedMotion ? 0.001 : durationSec;
+  gsap.killTweensOf(camera.position); gsap.killTweensOf(controls.target);
+  gsap.to(camera.position, {x:toPos.x, y:toPos.y, z:toPos.z, duration:dur, ease:"power3.inOut"});
+  gsap.to(controls.target, {x:toTarget.x, y:toTarget.y, z:toTarget.z, duration:dur, ease:"power3.inOut",
+    onComplete:()=>{ flight = false; if(onDone) onDone(); }});
+}
+
+function openElement(no){
+  const el = BY_NO[no]; const mesh = tilesByNo[no]; if(!mesh) return;
+  lastFocusedBtn = document.activeElement;
+  fillCard(el); markViewed(no);
+  openTile = mesh; mesh.userData.targetScale = 1.35;
+  const p = mesh.position;
+  panelOpen = true;
+  hintEl.classList.add('hidden'); legendEl.classList.add('hidden'); headerEl.classList.add('hidden'); toolbarEl.classList.add('hidden'); searchWrapEl.classList.add('hidden');
+  document.getElementById('compareTray').classList.remove('show');
+  document.getElementById('lessonPanel').classList.remove('show');
+  document.getElementById('legendToggle').classList.add('hide');
+  ensureAudio(); sweep(320,940,0.3,0.045);
+  startFlight(new THREE.Vector3(p.x,p.y,p.z+1.35), new THREE.Vector3(p.x,p.y,p.z), 0.85, ()=>{
+    detailEl.classList.add('open');
+    announce(`${elName(el)} ${LANG==='tr'?'detayları açıldı':'details opened'}`);
+    document.getElementById('closeBtn').focus();
+  });
+}
+function closeElement(){
+  ensureAudio(); sweep(760,260,0.24,0.04);
+  detailEl.classList.remove('open');
+  if(openTile) openTile.userData.targetScale = 1;
+  panelOpen=false;
+  hintEl.classList.remove('hidden'); legendEl.classList.remove('hidden'); headerEl.classList.remove('hidden'); toolbarEl.classList.remove('hidden'); searchWrapEl.classList.remove('hidden');
+  if(compareMode) document.getElementById('compareTray').classList.add('show');
+  if(lessonIdx>=0) document.getElementById('lessonPanel').classList.add('show');
+  document.getElementById('legendToggle').classList.remove('hide');
+  startFlight(HOME_POS, HOME_TARGET, 0.8, ()=>{ controls.enabled=true; openTile=null; });
+  if(lastFocusedBtn) lastFocusedBtn.focus();
+}
+document.getElementById('closeBtn').addEventListener('click', closeElement);
+document.getElementById('navPrev').addEventListener('click', ()=>stepElement(-1));
+document.getElementById('navNext').addEventListener('click', ()=>stepElement(1));
+function stepElement(dir){
+  const cur = document.getElementById('cardNum').textContent*1;
+  const idx = ORDERED_NO.indexOf(cur);
+  const nextNo = ORDERED_NO[(idx+dir+ORDERED_NO.length)%ORDERED_NO.length];
+  const el = BY_NO[nextNo];
+  fillCard(el); markViewed(nextNo);
+  if(openTile) openTile.userData.targetScale = 1;
+  openTile = tilesByNo[nextNo]; openTile.userData.targetScale = 1.35;
+  moveFocus(nextNo);
+  announce(elName(el));
+}
+window.addEventListener('keydown', e=>{
+  if(!panelOpen) return;
+  if(e.key==='Escape') closeElement();
+  else if(e.key==='ArrowRight') stepElement(1);
+  else if(e.key==='ArrowLeft') stepElement(-1);
+  else if(e.key==='Tab'){ // basit odak tuzağı
+    const focusables = detailEl.querySelectorAll('button');
+    const list = Array.from(focusables);
+    const idx = list.indexOf(document.activeElement);
+    if(e.shiftKey && idx===0){ e.preventDefault(); list[list.length-1].focus(); }
+    else if(!e.shiftKey && idx===list.length-1){ e.preventDefault(); list[0].focus(); }
+  }
+});
+
+function fillCard(el){
+  const cat = catInfo(el); const hex = hex6(CATS[el.kat].color);
+  document.getElementById('cardVisual').style.background = `linear-gradient(155deg, ${hex}, ${shadeColor(hex,-40)})`;
+  document.getElementById('cardNum').textContent = el.no;
+  document.getElementById('cardBadge').textContent = CATS[el.kat].badge;
+  document.getElementById('cardSym').textContent = el.sym;
+  document.getElementById('cardMass').textContent = round1(el.kutle)+' u';
+  document.getElementById('cardCat').textContent = cat.label;
+  document.getElementById('cardName').textContent = elName(el);
+  document.getElementById('cardDesc').textContent = cat.desc;
+
+  const preciousEl = document.getElementById('cardPrecious');
+  preciousEl.classList.toggle('show', PRECIOUS_NOS.includes(el.no));
+  preciousEl.innerHTML = PRECIOUS_NOS.includes(el.no) ? `💎 ${t('preciousTag')}` : '';
+
+  const uses = USES[el.no];
+  const usesEl = document.getElementById('cardUses');
+  usesEl.classList.toggle('show', !!uses);
+  usesEl.innerHTML = uses ? `<div class="k">${t('usesLabel')}</div><div class="v">${uses[LANG]}</div>` : '';
+
+  const isF = el.kat==='lantanit' || el.kat==='aktinit';
+  document.getElementById('cardStats').innerHTML = `
+    <div class="stat"><div class="k">${t('statNo')}</div><div class="v">${el.no}</div></div>
+    <div class="stat"><div class="k">${t('statMass')}</div><div class="v">${round1(el.kutle)} u</div></div>
+    <div class="stat"><div class="k">${t('statPer')}</div><div class="v">${el.per}</div></div>
+    <div class="stat"><div class="k">${isF?t('statSeries'):t('statGrp')}</div><div class="v">${isF?(el.kat==='lantanit'?t('lantanitS'):t('aktinitS')):el.col}</div></div>
+    <div class="stat"><div class="k">${t('statPhase')}</div><div class="v">${fazLabel(el)}</div></div>
+    <div class="stat"><div class="k">${t('statSym')}</div><div class="v">${el.sym}</div></div>`;
+  drawBohr(el.no, hex);
+}
+
+/* ---- Basitleştirilmiş Bohr kabuk modeli (2-8-8-18-18-32-32 dolum kuralı) ---- */
+const bohrCanvas = document.getElementById('bohrCanvas');
+const bctx = bohrCanvas.getContext('2d');
+let bohrShellsCache=[], bohrOffsets=[], bohrRAF=null;
+function bohrShells(z){ const caps=[2,8,8,18,18,32,32]; let rem=z; const s=[]; for(const cap of caps){ if(rem<=0) break; const n=Math.min(cap,rem); s.push(n); rem-=n; } return s; }
+function drawBohr(z, hex){
+  bohrShellsCache = bohrShells(z);
+  bohrOffsets = bohrShellsCache.map((_,i)=>Math.random()*Math.PI*2);
+  if(bohrRAF) cancelAnimationFrame(bohrRAF);
+  const step = ()=>{
+    const cx=75, cy=75; bctx.clearRect(0,0,150,150);
+    bctx.fillStyle='rgba(0,0,0,0.85)'; bctx.beginPath(); bctx.arc(cx,cy,9,0,Math.PI*2); bctx.fill();
+    bohrShellsCache.forEach((count,i)=>{
+      const r = 20 + i*13.5;
+      bctx.strokeStyle='rgba(0,0,0,0.28)'; bctx.lineWidth=1; bctx.beginPath(); bctx.arc(cx,cy,r,0,Math.PI*2); bctx.stroke();
+      for(let j=0;j<count;j++){
+        const ang = (j/count)*Math.PI*2 + bohrOffsets[i];
+        const x = cx + r*Math.cos(ang), y = cy + r*Math.sin(ang);
+        bctx.fillStyle='rgba(0,0,0,0.8)'; bctx.beginPath(); bctx.arc(x,y,2.2,0,Math.PI*2); bctx.fill();
+      }
+      if(!reducedMotion) bohrOffsets[i] += (0.15 + i*0.03) * 0.02;
+    });
+    if(panelOpen && !reducedMotion) bohrRAF = requestAnimationFrame(step);
+  };
+  step();
+}
+
+/* ============================================================
+   KARŞILAŞTIRMA MODU — en fazla 4 element, seçilenler olduğu yerde soluklaşır
+   ============================================================ */
+const MAX_COMPARE = 4;
+const comparePanel=document.getElementById('comparePanel');
+const compareToggle=document.getElementById('compareToggle');
+const compareTray=document.getElementById('compareTray');
+const trayChips=document.getElementById('trayChips');
+const compareGoBtn=document.getElementById('compareGoBtn');
+
+compareToggle.addEventListener('click', ()=>{
+  compareMode = !compareMode;
+  compareToggle.setAttribute('aria-pressed', String(compareMode));
+  if(compareMode){
+    compareTray.classList.add('show');
+    announce(t('compareHint'));
+  } else {
+    resetCompare();
+  }
+});
+document.getElementById('compareCancelBtn').addEventListener('click', ()=>{
+  compareMode=false; compareToggle.setAttribute('aria-pressed','false'); resetCompare();
+});
+function setPale(no, on){
+  const mesh = tilesByNo[no]; if(!mesh) return;
+  mesh.userData.targetOpacity = on ? 0.4 : 1;
+  mesh.userData.targetEmissive = on ? 0.003 : 0.012;
+}
+function resetCompare(){
+  compareTray.classList.remove('show');
+  compareSlots.forEach(no=>{ gridBtns[no].classList.remove('compare-selected'); setPale(no, false); });
+  compareSlots = [];
+  renderTray();
+}
+function addToCompare(no){
+  const btn = gridBtns[no];
+  if(compareSlots.includes(no)){
+    compareSlots = compareSlots.filter(n=>n!==no);
+    btn.classList.remove('compare-selected');
+    setPale(no, false);
+    renderTray();
+    return;
+  }
+  if(compareSlots.length>=MAX_COMPARE){ showWarning(LANG==='tr'?`En fazla ${MAX_COMPARE} element seçebilirsin. Devam etmek için önce bir tanesini kaldır.`:`You can pick up to ${MAX_COMPARE} elements. Remove one first to add another.`); return; }
+  compareSlots.push(no); btn.classList.add('compare-selected'); markViewed(no);
+  setPale(no, true);
+  ensureAudio(); blip(620,0.09,'triangle',0.045);
+  renderTray();
+}
+function renderTray(){
+  trayChips.innerHTML = compareSlots.map(no=>{
+    const el = BY_NO[no]; const hex = hex6(CATS[el.kat].color);
+    return `<span class="trayChip" style="background:${hex}" data-no="${no}">${el.sym}<span class="x">✕</span></span>`;
+  }).join('') + Array.from({length: Math.max(0, MAX_COMPARE - compareSlots.length)}).map(()=>'<span class="traySlotEmpty"></span>').join('');
+  trayChips.querySelectorAll('.trayChip').forEach(chip=>chip.addEventListener('click', ()=>addToCompare(chip.dataset.no*1)));
+  compareGoBtn.disabled = compareSlots.length < 2;
+}
+compareGoBtn.addEventListener('click', showCompare);
+
+function compareRows(el){
+  const isF = el.kat==='lantanit'||el.kat==='aktinit';
+  return `
+   <div class="compareRow"><span>${t('statNo')}</span><b>${el.no}</b></div>
+   <div class="compareRow"><span>${t('statMass')}</span><b>${round1(el.kutle)} u</b></div>
+   <div class="compareRow"><span>${t('statPer')}</span><b>${el.per}</b></div>
+   <div class="compareRow"><span>${isF?t('statSeries'):t('statGrp')}</span><b>${isF?(el.kat==='lantanit'?t('lantanitS'):t('aktinitS')):el.col}</b></div>
+   <div class="compareRow"><span>${t('statPhase')}</span><b>${fazLabel(el)}</b></div>`;
+}
+function showCompare(){
+  if(compareSlots.length<2) return;
+  const cols = document.getElementById('compareCols');
+  cols.innerHTML = compareSlots.map(no=>{
+    const el = BY_NO[no]; const hex = hex6(CATS[el.kat].color);
+    return `<div class="compareCol"><div class="sym" style="color:${hex}">${el.sym}</div><div class="name">${elName(el)}</div><div class="catLbl">${catInfo(el).label}</div><div style="margin-top:16px">${compareRows(el)}</div></div>`;
+  }).join('');
+  comparePanel.classList.add('open');
+  document.getElementById('compareCloseBtn').focus();
+}
+document.getElementById('compareCloseBtn').addEventListener('click', ()=>{
+  comparePanel.classList.remove('open');
+});
+
+/* ============================================================
+   BİLGİ YARIŞMASI (SCORM'a puan raporlar)
+   ============================================================ */
+const quizPanel=document.getElementById('quizPanel'), quizBody=document.getElementById('quizBody');
+document.getElementById('quizToggle').addEventListener('click', ()=>{ quizPanel.classList.add('open'); startQuiz(); document.getElementById('quizCloseBtn').focus(); });
+document.getElementById('quizCloseBtn').addEventListener('click', ()=>quizPanel.classList.remove('open'));
+const QUIZ_POOL_SIZE = 30, QUIZ_ROUND_SIZE = 10;
+let quizQ=[], quizIdx=0, quizScore=0, quizAnswers=[];
+function shuffle(arr){ return arr.map(v=>[Math.random(),v]).sort((a,b)=>a[0]-b[0]).map(v=>v[1]); }
+function buildQuizPool(){
+  const chosenEls = shuffle([...ELEMENTS]).slice(0, QUIZ_POOL_SIZE);
+  return chosenEls.map(el=>{
+    const mode = Math.floor(Math.random()*3);
+    let question, correct;
+    if(mode===0){ question = `${el.no} ${LANG==='tr'?'atom numaralı element hangisidir?':'is the atomic number of which element?'}`; correct = el.sym; }
+    else if(mode===1){ question = `${elName(el)} ${LANG==='tr'?'elementinin sembolü nedir?':'— what is its symbol?'}`; correct = el.sym; }
+    else { question = `${el.sym} ${LANG==='tr'?'sembolü hangi elemente aittir?':"is the symbol of which element?"}`; correct = elName(el); }
+    const pool2 = mode===2 ? ELEMENTS.map(elName) : ELEMENTS.map(e=>e.sym);
+    const distractors = new Set();
+    while(distractors.size<3){ const r = pool2[Math.floor(Math.random()*pool2.length)]; if(r!==correct) distractors.add(r); }
+    return {question, correct, el, opts: shuffle([...distractors, correct])};
+  });
+}
+function startQuiz(){
+  const pool = buildQuizPool();
+  quizQ = pool.slice(0, QUIZ_ROUND_SIZE);
+  quizIdx=0; quizScore=0; quizAnswers = new Array(quizQ.length).fill(null);
+  renderQuizQ();
+}
+function renderDots(){
+  return `<div id="quizDots">${quizAnswers.map((a,i)=>{
+    let cls = i===quizIdx ? 'current' : '';
+    if(a==='correct') cls='correct'; else if(a==='wrong') cls='wrong';
+    return `<span class="qdot ${cls}"></span>`;
+  }).join('')}</div>`;
+}
+let quizReadTimer = null;
+function renderQuizQ(){
+  if(quizIdx>=quizQ.length){ return renderQuizResult(); }
+  if(quizReadTimer) clearTimeout(quizReadTimer);
+  const q = quizQ[quizIdx];
+  quizBody.innerHTML = renderDots() + `<div id="quizProgress">${t('quizOf')} ${quizIdx+1}/${quizQ.length}</div><div id="quizQ">${q.question}</div>` +
+    `<div id="quizReadWrap"><div id="quizReadLabel">${t('readFirst')}</div><div id="quizReadBar"><div class="fill"></div></div></div>` +
+    q.opts.map(o=>`<button class="quizOpt" data-v="${o}" disabled>${o}</button>`).join('');
+  quizBody.querySelectorAll('.quizOpt').forEach(btn=>btn.addEventListener('click', onQuizAnswer));
+  const fillEl = quizBody.querySelector('#quizReadBar .fill');
+  requestAnimationFrame(()=>{ requestAnimationFrame(()=>{ if(fillEl) fillEl.style.width = '0%'; }); });
+  quizReadTimer = setTimeout(()=>{
+    const wrap = quizBody.querySelector('#quizReadWrap');
+    if(wrap) wrap.remove();
+    quizBody.querySelectorAll('.quizOpt').forEach(b=>b.disabled=false);
+  }, 2000);
+}
+function onQuizAnswer(e){
+  const chosen = e.target.dataset.v; const q = quizQ[quizIdx];
+  quizBody.querySelectorAll('.quizOpt').forEach(b=>{ b.disabled=true; if(b.dataset.v===q.correct) b.classList.add('correct'); else if(b===e.target) b.classList.add('wrong'); });
+  const ok = chosen===q.correct;
+  quizAnswers[quizIdx] = ok ? 'correct' : 'wrong';
+  if(ok){
+    quizScore++; ensureAudio(); blip(880,0.1,'triangle',0.05);
+    setTimeout(()=>{ quizIdx++; renderQuizQ(); }, 850);
+  } else {
+    ensureAudio(); blip(200,0.15,'sawtooth',0.04);
+    showTeach(q.el);
+  }
+}
+const teachModal = document.getElementById('teachModal');
+function showTeach(el){
+  const cat = CATS[el.kat]; const hex = hex6(cat.color);
+  document.getElementById('teachVisual').style.background = `linear-gradient(155deg, ${hex}, ${shadeColor(hex,-40)})`;
+  document.getElementById('teachSym').textContent = el.sym;
+  document.getElementById('teachName').textContent = elName(el);
+  document.getElementById('teachCat').textContent = cat[LANG].label;
+  document.getElementById('teachDesc').textContent = cat[LANG].desc;
+  const d = DISCOVERY[el.no];
+  document.getElementById('teachDiscovery').textContent = d && d.year!=null
+    ? `${d.by} · ${d.year} ${t('discoveredIn')}`
+    : t('ancientLabel');
+  teachModal.classList.add('open');
+  document.getElementById('teachContinueBtn').focus();
+}
+document.getElementById('teachContinueBtn').addEventListener('click', ()=>{
+  teachModal.classList.remove('open');
+  quizIdx++; renderQuizQ();
+});
+function renderQuizResult(){
+  const pct = Math.round((quizScore/quizQ.length)*100);
+  SCORM.score(pct); if(pct>=60) SCORM.complete();
+  quizBody.innerHTML = renderDots() + `<div id="quizResult"><div style="font-size:12px;letter-spacing:0.1em;color:var(--text-dimmer);text-transform:uppercase">${t('quizDone')}</div>
+    <div class="score">${quizScore}/${quizQ.length}</div>
+    <button id="quizRestartBtn">${t('quizAgain')}</button></div>`;
+  document.getElementById('quizRestartBtn').addEventListener('click', startQuiz);
+}
+
+/* ============================================================
+   ARAÇ ÇUBUĞU: dil / kontrast / yazı boyutu / hareket / ses
+   ============================================================ */
+function wireToggle(id, fn){ const el=document.getElementById(id); el.addEventListener('click', fn); el.addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); fn(); } }); }
+
+function toggleLanguage(){
+  LANG = LANG==='tr' ? 'en' : 'tr';
+  document.documentElement.lang = LANG;
+  document.getElementById('langToggle').textContent = LANG.toUpperCase();
+  applyStaticI18n(); refreshLegendLabels(); updateAriaLabels(); rebuildSearchList();
+  renderLessonText();
+  document.getElementById('introLangBtn').textContent = LANG==='tr' ? 'View in English' : 'Türkçe\u2019ye geç';
+  if(panelOpen){ const no = document.getElementById('cardNum').textContent*1; fillCard(BY_NO[no]); }
+}
+wireToggle('langToggle', toggleLanguage);
+document.getElementById('introLangBtn').addEventListener('click', toggleLanguage);
+wireToggle('contrastToggle', ()=>{
+  document.body.classList.toggle('high-contrast');
+  const on = document.body.classList.contains('high-contrast');
+  document.getElementById('contrastToggle').setAttribute('aria-pressed', String(on));
+});
+wireToggle('soundToggle', ()=>{
+  ensureAudio(); soundOn=!soundOn;
+  document.getElementById('soundToggle').textContent = soundOn?'🔊':'🔇';
+  document.getElementById('soundToggle').setAttribute('aria-pressed', String(soundOn));
+  if(soundOn) blip(700,0.07,'triangle',0.05);
+});
+
+function applyStaticI18n(){
+  document.querySelectorAll('[data-i18n]').forEach(el=>{ el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-ph]').forEach(el=>{ el.placeholder = t(el.dataset.i18nPh); });
+}
+applyStaticI18n(); refreshLegendLabels(); rebuildSearchList();
+
+/* ---- Tarihçe modalı ---- */
+const historyModal = document.getElementById('historyModal');
+wireToggle('historyToggle', ()=>{ historyModal.classList.add('open'); document.getElementById('historyCloseBtn').focus(); });
+document.getElementById('historyCloseBtn').addEventListener('click', ()=>historyModal.classList.remove('open'));
+historyModal.querySelector('.dim').addEventListener('click', ()=>historyModal.classList.remove('open'));
+
+/* ---- Giriş / bilgilendirme modalı: sayfa açılınca gösterilir ---- */
+const introModal = document.getElementById('introModal');
+function closeIntro(){ introModal.classList.remove('open'); }
+document.getElementById('introCloseBtn').addEventListener('click', closeIntro);
+introModal.querySelector('.dim').addEventListener('click', closeIntro);
+window.addEventListener('keydown', e=>{ if(e.key==='Escape' && introModal.classList.contains('open')) closeIntro(); });
+const introTimer = setInterval(()=>{
+  if(document.getElementById('loading').classList.contains('hidden')){
+    clearInterval(introTimer);
+    setTimeout(()=>{ introModal.classList.add('open'); document.getElementById('introCloseBtn').focus(); }, 300);
+  }
+}, 150);
+
+/* ============================================================
+   RENDER DÖNGÜSÜ
+   ============================================================ */
+const clock = new THREE.Clock();
+function animate(){
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+
+  for(const m of tiles){
+    const ud = m.userData;
+    ud.baseScale += (ud.targetScale - ud.baseScale) * Math.min(1, dt*9);
+    m.scale.setScalar(ud.baseScale);
+    ud.baseOpacity += (ud.targetOpacity - ud.baseOpacity) * Math.min(1, dt*6);
+    ud.baseEmissive += (ud.targetEmissive - ud.baseEmissive) * Math.min(1, dt*8);
+    m.position.lerp(ud.targetPos, Math.min(1, dt*4.5));
+    if(Array.isArray(m.material)){ m.material.forEach(mm=>{ mm.transparent=true; mm.opacity=ud.baseOpacity; mm.emissiveIntensity=ud.baseEmissive; }); }
+  }
+
+  // Not: tablo grubunun fareye göre hafifçe dönmesi (paralaks) kaldırıldı —
+  // görünen 3D pozisyon ile görünmez tıklama/hover katmanı arasında kaymaya yol açıyordu.
+  if(!reducedMotion){ spaceGroup.rotation.y += dt*0.004; spaceGroup.rotation.x += dt*0.001; }
+
+  controls.update();
+  if(!panelOpen && !flight) clampPan(dt);
+  if(composer) composer.render(); else renderer.render(scene, camera);
+}
+animate();
+
+window.addEventListener('resize', ()=>{
+  camera.aspect = window.innerWidth/window.innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  if(composer) composer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
